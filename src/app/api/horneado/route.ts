@@ -10,8 +10,11 @@ import { agregarRegistro, borrarRegistro, controlHorneado, horneadoDeHoy } from 
 //   GET                 lo cargado hoy y cuántas conviene hornear hoy
 //   GET ?vista=control  lo horneado contra lo vendido en Fudo, últimos 14
 //                       días (encargados y socios)
-//   POST  { accion: 'agregar', pieza, tipo, cantidad, nota? }
+//   POST  { accion: 'agregar', pieza, tipo, cantidad, nota?, ayer? }
+//         (ayer: true con tipo 'sobrante' = lo que quedó al cierre de ayer, si no se contó)
 //         { accion: 'borrar', id }
+// «Se tiraron» y «Al budín» se descuentan del insumo en Fudo como merma; al
+// borrarlas, vuelven (lib/horneado/datos).
 // Carga cualquiera del equipo (quien hornea). Traído de Santa Fe (Marco,
 // a39e324): allá el control está en el control interno de Joaquín, que la 24
 // no tiene; acá es una pestaña de la misma pantalla.
@@ -27,6 +30,8 @@ const Accion = z.discriminatedUnion('accion', [
     tipo: z.enum(['tanda', 'sobrante', 'budin', 'tirado']),
     cantidad: z.number().int().min(0).max(500),
     nota: z.string().max(200).nullable().optional(),
+    /** Solo para «sobrante»: lo que quedó al cierre de ayer, cargado hoy */
+    ayer: z.boolean().optional(),
   }),
   z.object({ accion: z.literal('borrar'), id: z.uuid() }),
 ])
@@ -81,9 +86,12 @@ export async function POST(request: NextRequest) {
   if (a.accion === 'agregar' && a.tipo !== 'sobrante' && a.cantidad === 0) {
     return NextResponse.json({ error: 'Poné cuántas' }, { status: 400 })
   }
+  if (a.accion === 'agregar' && a.ayer && a.tipo !== 'sobrante') {
+    return NextResponse.json({ error: 'De ayer solo se carga lo que sobró' }, { status: 400 })
+  }
   const res = a.accion === 'agregar'
-    ? await agregarRegistro(u.admin, u.id, { pieza: a.pieza, tipo: a.tipo, cantidad: a.cantidad, nota: a.nota ?? null })
+    ? await agregarRegistro(u.admin, u.id, { pieza: a.pieza, tipo: a.tipo, cantidad: a.cantidad, nota: a.nota ?? null, deAyer: a.ayer })
     : await borrarRegistro(u.admin, u, a.id)
   if (!res.ok) return NextResponse.json({ error: res.error }, { status: res.status })
-  return NextResponse.json({ ok: true })
+  return NextResponse.json({ ok: true, ...(res.aviso ? { aviso: res.aviso } : {}) })
 }

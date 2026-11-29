@@ -25,6 +25,8 @@ import { ControlHorneadoPanel } from '@/components/horneado/ControlHorneado'
 type PiezaHoy = { pieza: Pieza; nombre: string; singular: string; recomendado: Recomendado | null; sobroAyer: number | null }
 type Datos = {
   hoy: string
+  /** De 6 a 12: lo que sobró se carga como lo que quedó de ayer */
+  manana?: boolean
   falta_migracion: boolean
   registros: Registro[]
   piezas: PiezaHoy[]
@@ -57,6 +59,7 @@ export default function HorneadoPage() {
       const r = await fetch('/api/horneado', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       const j = await r.json().catch(() => null)
       if (!r.ok) { toast.error(j?.error ?? 'No se pudo guardar'); return false }
+      if (j?.aviso) toast.warning(j.aviso)
       return true
     } catch {
       toast.error('Sin conexión: no se guardó')
@@ -102,7 +105,7 @@ export default function HorneadoPage() {
       ) : (
         <>
           <p className="rounded-xl bg-[#f3efe9] px-3 py-2 text-[11.5px] leading-snug text-[#7d6c64]">
-            Cargá cada tanda cuando sale del horno. Al cierre, cuántas sobraron, cuántas fueron al budín de pan y cuántas se tiraron.
+            Cargá cada tanda cuando sale del horno. A la mañana, antes de hornear, cuántas quedaron de ayer. Al cierre, cuántas sobraron, cuántas fueron al budín de pan y cuántas se tiraron (esas dos se descuentan solas en Fudo).
           </p>
 
           {data.piezas.map((p) => (
@@ -113,6 +116,7 @@ export default function HorneadoPage() {
               nombres={data.nombres}
               yo={data.yo}
               gestion={data.gestion}
+              manana={!!data.manana}
               enviar={enviar}
             />
           ))}
@@ -124,15 +128,17 @@ export default function HorneadoPage() {
 
 // ---------------------------------------------------------------------------
 
-function TarjetaPieza({ p, registros, nombres, yo, gestion, enviar }: {
+function TarjetaPieza({ p, registros, nombres, yo, gestion, manana, enviar }: {
   p: PiezaHoy
   registros: Registro[]
   nombres: Record<string, string>
   yo: string
   gestion: boolean
+  manana: boolean
   enviar: (b: Record<string, unknown>) => Promise<boolean>
 }) {
-  const [cargando, setCargando] = useState<TipoRegistro | null>(null)
+  // 'ayer' = lo que quedó al cierre de ayer, si nadie lo contó a la noche
+  const [cargando, setCargando] = useState<TipoRegistro | 'ayer' | null>(null)
   const horneadas = registros.filter((r) => r.tipo === 'tanda').reduce((a, r) => a + r.cantidad, 0)
   const rec = p.recomendado
   const deMas = rec ? horneadas - rec.total : 0
@@ -154,11 +160,20 @@ function TarjetaPieza({ p, registros, nombres, yo, gestion, enviar }: {
           ) : (
             <p className="text-[12px] text-[#a39e97]">Todavía no hay ventas para calcular cuántas.</p>
           )}
-          {p.sobroAyer != null && <p className="text-[11px] text-[#a39e97]">Ayer sobraron {p.sobroAyer}.</p>}
+          {p.sobroAyer != null ? (
+            <p className="text-[11px] text-[#a39e97]">Ayer sobraron {p.sobroAyer}.</p>
+          ) : !cargando && !manana && (
+            <button type="button" onClick={() => setCargando('ayer')} className="mt-1 rounded-lg bg-[#fdf6ec] px-2 py-1 text-[11px] font-semibold text-[#9a6418] active:scale-95">
+              ¿Quedaron de ayer? Cargalas
+            </button>
+          )}
         </div>
         <div className="shrink-0 text-right">
           <p className={cn('text-2xl font-bold tabular-nums', deMas > 0 ? 'text-[#b0762a]' : 'text-[#006d5a]')}>{horneadas}</p>
           <p className="text-[10.5px] text-[#a39e97]">horneadas hoy</p>
+          {!!p.sobroAyer && (
+            <p className="text-[10.5px] text-[#7d6c64]">+{p.sobroAyer} de ayer = <b className="text-[#3d2c24]">{horneadas + p.sobroAyer}</b></p>
+          )}
         </div>
       </div>
 
@@ -170,11 +185,13 @@ function TarjetaPieza({ p, registros, nombres, yo, gestion, enviar }: {
         <FormCantidad
           tipo={cargando}
           pieza={p}
-          inicial={cargando === 'tanda' ? (rec ? Math.max(1, (horneadas === 0 && esMedialuna && rec.total > 4 ? rec.manana : rec.total - horneadas)) : 6) : (cargando === 'sobrante' ? sobrante?.cantidad ?? 0 : 1)}
+          inicial={cargando === 'tanda' ? (rec ? Math.max(1, (horneadas === 0 && esMedialuna && rec.total > 4 ? rec.manana : rec.total - horneadas)) : 6) : cargando === 'sobrante' ? sobrante?.cantidad ?? 0 : cargando === 'ayer' ? p.sobroAyer ?? 0 : 1}
           onCancelar={() => setCargando(null)}
           onGuardar={async (cantidad, nota) => {
-            const ok = await enviar({ accion: 'agregar', pieza: p.pieza, tipo: cargando, cantidad, nota })
-            if (ok) { toast.success(`${ETIQUETA_TIPO[cargando]}: ${cantidad}`); setCargando(null) }
+            const ok = cargando === 'ayer'
+              ? await enviar({ accion: 'agregar', pieza: p.pieza, tipo: 'sobrante', cantidad, ayer: true })
+              : await enviar({ accion: 'agregar', pieza: p.pieza, tipo: cargando, cantidad, nota })
+            if (ok) { toast.success(`${cargando === 'ayer' ? 'Quedaron de ayer' : ETIQUETA_TIPO[cargando]}: ${cantidad}`); setCargando(null) }
           }}
         />
       ) : (
@@ -184,8 +201,11 @@ function TarjetaPieza({ p, registros, nombres, yo, gestion, enviar }: {
           </button>
           <div className="grid grid-cols-3 gap-2">
             {(['sobrante', 'budin', 'tirado'] as const).map((t) => (
-              <button key={t} type="button" onClick={() => setCargando(t)} className="rounded-xl bg-[#f3efe9] px-2 py-2.5 text-[11.5px] font-semibold leading-tight text-[#3d2c24] active:scale-95">
-                {t === 'sobrante' ? (sobrante ? `Sobraron: ${sobrante.cantidad}` : 'Sobraron al cierre') : ETIQUETA_TIPO[t]}
+              // A la mañana el primero es «Quedaron de ayer»: nadie cierra a esa hora
+              <button key={t} type="button" onClick={() => setCargando(t === 'sobrante' && manana ? 'ayer' : t)} className="rounded-xl bg-[#f3efe9] px-2 py-2.5 text-[11.5px] font-semibold leading-tight text-[#3d2c24] active:scale-95">
+                {t !== 'sobrante' ? ETIQUETA_TIPO[t]
+                  : manana ? (p.sobroAyer != null ? `De ayer: ${p.sobroAyer}` : 'Quedaron de ayer')
+                    : sobrante ? `Sobraron: ${sobrante.cantidad}` : 'Sobraron al cierre'}
               </button>
             ))}
           </div>
@@ -201,11 +221,12 @@ function TarjetaPieza({ p, registros, nombres, yo, gestion, enviar }: {
                 {ETIQUETA_TIPO[r.tipo]}: <b className="tabular-nums">{r.cantidad}</b>
                 {r.created_by && nombres[r.created_by] ? <span className="text-[#a39e97]"> · {nombres[r.created_by]}</span> : null}
                 {r.nota ? <span className="text-[#a39e97]"> · {r.nota}</span> : null}
+                {r.descontado_en_fudo ? <span className="text-[#a39e97]"> · descontado en Fudo</span> : null}
               </span>
               {(gestion || r.created_by === yo) && (
                 <button
                   type="button"
-                  onClick={() => { if (window.confirm('¿Borrar este registro?')) void enviar({ accion: 'borrar', id: r.id }) }}
+                  onClick={() => { if (window.confirm(r.descontado_en_fudo ? '¿Borrar este registro? Lo descontado vuelve a Fudo.' : '¿Borrar este registro?')) void enviar({ accion: 'borrar', id: r.id }) }}
                   className="shrink-0 rounded-md p-1 text-[#a39e97] hover:bg-[#fef2f2] hover:text-[#ea504c]"
                   aria-label="Borrar registro"
                 >
@@ -221,7 +242,7 @@ function TarjetaPieza({ p, registros, nombres, yo, gestion, enviar }: {
 }
 
 function FormCantidad({ tipo, pieza, inicial, onCancelar, onGuardar }: {
-  tipo: TipoRegistro
+  tipo: TipoRegistro | 'ayer'
   pieza: PiezaHoy
   inicial: number
   onCancelar: () => void
@@ -230,8 +251,9 @@ function FormCantidad({ tipo, pieza, inicial, onCancelar, onGuardar }: {
   const [cantidad, setCantidad] = useState(Math.max(0, Math.round(inicial)))
   const [nota, setNota] = useState('')
   const [guardando, setGuardando] = useState(false)
-  const minimo = tipo === 'sobrante' ? 0 : 1
+  const minimo = tipo === 'sobrante' || tipo === 'ayer' ? 0 : 1
   const pregunta = tipo === 'tanda' ? `¿Cuántas ${pieza.nombre.toLowerCase()} salieron del horno?`
+    : tipo === 'ayer' ? `¿Cuántas ${pieza.nombre.toLowerCase()} quedaron del cierre de ayer?`
     : tipo === 'sobrante' ? `¿Cuántas ${pieza.nombre.toLowerCase()} sobraron al cierre?`
       : tipo === 'budin' ? `¿Cuántas ${pieza.nombre.toLowerCase()} fueron al budín de pan?`
         : `¿Cuántas ${pieza.nombre.toLowerCase()} se tiraron?`
@@ -239,6 +261,7 @@ function FormCantidad({ tipo, pieza, inicial, onCancelar, onGuardar }: {
   return (
     <div className="space-y-2.5 rounded-xl bg-[#faf8f5] p-3">
       <p className="text-[12.5px] font-semibold text-[#3d2c24]">{pregunta}</p>
+      {tipo === 'ayer' && <p className="-mt-1.5 text-[11px] text-[#7d6c64]">Contá las que hay ahora, antes de hornear.</p>}
       <div className="flex items-center justify-center gap-3">
         <button type="button" onClick={() => setCantidad((c) => Math.max(minimo, c - 1))} className="flex size-11 items-center justify-center rounded-xl bg-white ring-1 ring-[#ebe6df] active:scale-95" aria-label="Una menos">
           <Minus className="size-4" />
