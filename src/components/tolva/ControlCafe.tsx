@@ -7,6 +7,7 @@ import { corta, DC, dow } from '@/lib/horneado/fechas'
 import { fueraDeRango, type ControlCafe, type TurnoCafe } from '@/lib/tolva/cruce'
 import { lunesDe, mermaAlta, type MermaCafe, type Totales } from '@/lib/tolva/merma'
 import { alertasCafe } from '@/lib/tolva/alertas'
+import type { ControlLeche } from '@/lib/leche/cruce'
 
 // ---------------------------------------------------------------------------
 // Tolva → Control (socios): lo que usó la tolva contra lo que piden las ventas
@@ -200,7 +201,7 @@ function SeccionMerma({ m }: { m: MermaCafe }) {
   )
 }
 
-export function ControlCafePanel({ datos, cargando, error }: { datos: ControlCafe | undefined; cargando: boolean; error: string | null }) {
+export function ControlCafePanel({ datos, cargando, error, leche }: { datos: ControlCafe | undefined; cargando: boolean; error: string | null; leche?: ControlLeche }) {
   if (cargando && !datos) return <p className="flex items-center gap-2 text-[12px] text-[#a39e97]"><Loader2 className="size-3.5 animate-spin" /> Cruzando la tolva con las ventas de Fudo…</p>
   if (error && !datos) return <p className="rounded-xl bg-[#fef2f2] px-3 py-2.5 text-[12px] text-[#c8312c]">{error}</p>
   if (!datos) return null
@@ -215,7 +216,7 @@ export function ControlCafePanel({ datos, cargando, error }: { datos: ControlCaf
   const sinControl = turnos.filter((t) => t.estado === 'sin_registro').length
   const cafes = turnos.reduce((a, t) => a + t.cafes, 0)
 
-  const alertas = alertasCafe(datos)
+  const alertas = alertasCafe(datos, leche)
 
   return (
     <div className="space-y-3">

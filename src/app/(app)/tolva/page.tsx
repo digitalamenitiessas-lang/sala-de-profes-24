@@ -6,8 +6,9 @@
 // TT de 15 al cierre: el Control de tolva de la 24 abre el turno tarde a las
 // 15:00), pero el inicio se arrastra solo del turno anterior y el consumo se
 // calcula.
-// Control (solo socios): la tolva contra los cafés vendidos y la merma de café
-// por día y semana (traído de Santa Fe, donde está en el control interno).
+// Café y leche (solo socios): la tolva contra los cafés vendidos, la merma de
+// café por día y semana y la leche entre conteos (traído de Santa Fe, donde
+// está en el control interno).
 // ---------------------------------------------------------------------------
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -23,6 +24,8 @@ import { FadeIn } from '@/components/ui/motion'
 import { cn } from '@/lib/utils'
 import { CORTE_TURNO_H, type ControlCafe } from '@/lib/tolva/cruce'
 import { ControlCafePanel } from '@/components/tolva/ControlCafe'
+import { SeccionLeche } from '@/components/tolva/ControlLeche'
+import type { ControlLeche } from '@/lib/leche/cruce'
 
 type TolvaLog = {
   id: number
@@ -71,6 +74,7 @@ export default function TolvaPage() {
   const esSocio = profile?.role === 'socio'
   const [vista, setVista] = useState<'hoy' | 'control'>('hoy')
   const control = useSWR<ControlCafe>(esSocio && vista === 'control' ? '/api/tolva/control' : null, fetcher, { revalidateOnFocus: false })
+  const leche = useSWR<ControlLeche>(esSocio && vista === 'control' ? '/api/leche/control' : null, fetcher, { revalidateOnFocus: false })
   const [logs, setLogs] = useState<TolvaLog[]>([])
   const [cruce, setCruce] = useState<Map<string, CruceRow>>(new Map())
   const [grPorCafe, setGrPorCafe] = useState(17)
@@ -193,14 +197,17 @@ export default function TolvaPage() {
               onClick={() => setVista(v)}
               className={cn('rounded-lg py-2 text-[12.5px] font-semibold', vista === v ? 'bg-white text-[#3d2c24] shadow-sm' : 'text-[#7d6c64]')}
             >
-              {v === 'hoy' ? 'Turnos' : 'Control'}
+              {v === 'hoy' ? 'Turnos' : 'Café y leche'}
             </button>
           ))}
         </div>
       )}
 
       {vista === 'control' && esSocio ? (
-        <ControlCafePanel datos={control.data} cargando={control.isLoading} error={control.error ? (control.error as Error).message : null} />
+        <div className="space-y-6">
+          <ControlCafePanel datos={control.data} cargando={control.isLoading} error={control.error ? (control.error as Error).message : null} leche={leche.data} />
+          <SeccionLeche datos={leche.data} cargando={leche.isLoading} error={leche.error ? (leche.error as Error).message : null} />
+        </div>
       ) : (<>
       {/* Turno actual */}
       <FadeIn delay={0.05}>
