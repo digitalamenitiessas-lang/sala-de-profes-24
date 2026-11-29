@@ -12,11 +12,14 @@ import {
   Clock,
   CreditCard,
   History,
+  ListOrdered,
   Loader2,
   MessageCircle,
   Package,
   PackagePlus,
+  PackageX,
   Radar,
+  Scale,
   ScanFace,
   Shield,
   TrendingDown,
@@ -39,6 +42,7 @@ import { FadeIn, StaggerList, StaggerItem, ScalePress } from '@/components/ui/mo
 import { KpiCard } from '@/components/admin/KpiCard'
 import type { StockAnomaliesResponse, StockAnomalyItem } from '@/lib/contracts/stock-anomalies'
 import type { StockIntelligenceResponse, StockSetupIssue } from '@/lib/stock/intelligence'
+import type { ChequeosStock, ChequeoStock, ChequeoVarianza } from '@/lib/stock/chequeos'
 import { lotTone, formatLotCountdown, formatQty } from '@/lib/stock/helpers'
 
 // ---------------------------------------------------------------------------
@@ -208,6 +212,7 @@ export default function ControlPage() {
   const [expiryLots, setExpiryLots] = useState<SectionState<ExpiryLot[]>>(initialState)
   const [attendance, setAttendance] = useState<SectionState<AttendanceAlert[]>>(initialState)
   const [history, setHistory] = useState<SectionState<AuditEntry[]>>(initialState)
+  const [chequeos, setChequeos] = useState<SectionState<ChequeosStock>>(initialState)
 
   // KPIs del día (SWR, corre en paralelo y tolera fallas: si falla solo se oculta la fila)
   const { kpis, error: kpisError } = useAdminKpis(!!profile && isManager)
@@ -328,6 +333,21 @@ export default function ControlPage() {
     }
   }, [])
 
+  // Chequeos automáticos: recetas con unidades raras, stock imposible y
+  // diferencias de conteo de la semana (lib/stock/chequeos, solo leen)
+  const loadChequeos = useCallback(async () => {
+    setChequeos({ loading: true, error: null, data: null })
+    try {
+      const res = await fetch('/api/stock/chequeos')
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error ?? 'Error en los chequeos')
+      setChequeos({ loading: false, error: null, data: data as ChequeosStock })
+    } catch (err) {
+      console.error('[control] chequeos', err)
+      setChequeos({ loading: false, error: err instanceof Error ? err.message : 'No se pudieron hacer los chequeos', data: null })
+    }
+  }, [])
+
   // Historial reciente: últimas ~15 entradas de audit_trail (mismo query que /auditoria, sin filtros)
   const loadHistory = useCallback(async () => {
     setHistory({ loading: true, error: null, data: null })
@@ -416,8 +436,8 @@ export default function ControlPage() {
 
   useEffect(() => {
     if (!profile || !isManager) return
-    void Promise.all([loadCritical(), loadAnomalies(), loadIntel(), loadExpiryLots(), loadAttendance(), loadFudoUnmapped(), loadHistory(), loadPendingDebt()])
-  }, [profile, isManager, loadCritical, loadAnomalies, loadIntel, loadExpiryLots, loadAttendance, loadFudoUnmapped, loadHistory, loadPendingDebt])
+    void Promise.all([loadCritical(), loadAnomalies(), loadIntel(), loadExpiryLots(), loadAttendance(), loadFudoUnmapped(), loadHistory(), loadPendingDebt(), loadChequeos()])
+  }, [profile, isManager, loadCritical, loadAnomalies, loadIntel, loadExpiryLots, loadAttendance, loadFudoUnmapped, loadHistory, loadPendingDebt, loadChequeos])
 
   // -------------------------------------------------------------------------
   // Access control
@@ -483,6 +503,14 @@ export default function ControlPage() {
 
   // d. Fichajes sospechosos
   const attendanceAlerts = attendance.data ?? []
+
+  // e. Chequeos automáticos
+  const recetasRaras = chequeos.data?.recetas ?? []
+  const stockImposible = chequeos.data?.stock ?? []
+  // Del ranking de conteos, lo que mueve plata (desde $5.000) o más de 10 %
+  const varianzaItems = (chequeos.data?.varianza.items ?? [])
+    .filter((v) => (v.valor != null && Math.abs(v.valor) >= 5000) || (v.pct != null && Math.abs(v.pct) >= 0.1))
+    .slice(0, 15)
 
   // -------------------------------------------------------------------------
   // Render
@@ -586,6 +614,8 @@ export default function ControlPage() {
             { id: 'sec-critico', label: 'Stock crítico', n: criticalCount, tone: '#ea504c', bg: '#fef2f2' },
             { id: 'sec-fichajes', label: 'Fichajes raros', n: attendanceAlerts.length, tone: '#ea504c', bg: '#fef2f2' },
             { id: 'sec-anomalias', label: 'Anomalías', n: anomalyCount, tone: '#d4943a', bg: '#fdf6ec' },
+            { id: 'sec-imposible', label: 'Stock imposible', n: stockImposible.length, tone: '#d4943a', bg: '#fdf6ec' },
+            { id: 'sec-unidades', label: 'Recetas con unidades raras', n: recetasRaras.length, tone: '#7d6c64', bg: '#f3efe9' },
             { id: 'sec-vencer', label: 'Por vencer', n: expiryItems.length, tone: '#d4943a', bg: '#fdf6ec' },
             { id: 'sec-datos', label: 'Datos incompletos', n: setupCount, tone: '#7d6c64', bg: '#f3efe9' },
           ].filter((f) => f.n > 0)
@@ -703,6 +733,78 @@ export default function ControlPage() {
               title={item.title}
               detail={item.detail}
               meta={item.action_label}
+            />
+          ))}
+        </ControlSection>
+
+        {/* b1. Stock imposible (chequeo automático) */}
+        <ControlSection
+          id="sec-imposible"
+          title="Stock imposible"
+          icon={PackageX}
+          tone="orange"
+          count={stockImposible.length}
+          loading={chequeos.loading}
+          error={chequeos.error}
+          emptyText="Ningún insumo en negativo ni con cantidades que no cierran"
+        >
+          {stockImposible.slice(0, 30).map((s) => (
+            <SectionRow
+              key={s.id}
+              href={`/stock/item/${s.id}`}
+              title={s.nombre}
+              detail={detalleStockImposible(s)}
+              meta={s.valor != null ? plata(s.valor) : undefined}
+            />
+          ))}
+          {stockImposible.length > 30 && <p className="px-4 py-2.5 text-xs text-[#a39e97]">+ {stockImposible.length - 30} más</p>}
+        </ControlSection>
+
+        {/* b1b. Recetas con unidades raras (chequeo automático) */}
+        <ControlSection
+          id="sec-unidades"
+          title="Recetas con unidades raras"
+          icon={Scale}
+          tone="yellow"
+          count={recetasRaras.length}
+          loading={chequeos.loading}
+          error={chequeos.error}
+          emptyText="Ninguna receta con cantidades fuera de escala"
+        >
+          {recetasRaras.map((r) => (
+            <SectionRow
+              key={`${r.receta}|${r.insumo}`}
+              href="/recetas"
+              title={r.receta}
+              detail={r.problema === 'muy_grande'
+                ? `${r.insumo}: ${formatQty(r.cantidad)} ${r.unidad} por porción. ¿No serán ${formatQty(r.cantidad)} ${r.unidad === 'kg' ? 'g' : 'ml'}?`
+                : `${r.insumo}: ${formatQty(r.cantidad)} ${r.unidad} por porción. Es muy poco: ¿está bien la unidad?`}
+              meta={r.deFudo ? 'corregir en Fudo' : 'receta de la app'}
+            />
+          ))}
+        </ControlSection>
+
+        {/* b1c. Diferencias de conteo de la semana (chequeo automático) */}
+        <ControlSection
+          id="sec-varianza"
+          title="Diferencias de conteo (7 días)"
+          icon={ListOrdered}
+          tone="purple"
+          count={varianzaItems.length}
+          loading={chequeos.loading}
+          error={chequeos.error}
+          emptyText="Los conteos de la semana coinciden con lo que decía el sistema"
+        >
+          <p className="px-4 py-2.5 text-xs leading-snug text-[#a39e97]">
+            Lo que se contó contra lo que decía el sistema en ese momento, sumado por insumo. Primero lo que más plata mueve (solo con costo real).
+          </p>
+          {varianzaItems.map((v) => (
+            <SectionRow
+              key={v.id}
+              href={`/stock/item/${v.id}`}
+              title={v.nombre}
+              detail={detalleVarianza(v)}
+              meta={v.valor != null ? plata(v.valor, true) : v.pct != null ? `${v.pct > 0 ? '+' : ''}${Math.round(v.pct * 100)} %` : undefined}
             />
           ))}
         </ControlSection>
@@ -962,6 +1064,30 @@ export default function ControlPage() {
       </FadeIn>
     </div>
   )
+}
+
+// ---------------------------------------------------------------------------
+// Textos de los chequeos automáticos
+// ---------------------------------------------------------------------------
+
+function plata(n: number, conSigno = false): string {
+  const signo = n < 0 ? '−' : conSigno && n > 0 ? '+' : ''
+  return `${signo}$${Math.abs(n).toLocaleString('es-AR')}`
+}
+
+function detalleStockImposible(s: ChequeoStock): string {
+  const q = `${formatQty(s.cantidad)} ${s.unidad}`
+  if (s.motivo === 'negativo') return `En negativo: ${q}. Se vende o se usa y no se carga lo que entra o se produce.`
+  if (s.motivo === 'sin_compras') return `Hay ${q} y no se compró nada en 3 meses. ¿Un conteo en otra unidad?`
+  const veces = s.compraMes > 0 ? Math.round(s.cantidad / s.compraMes) : 0
+  return `Hay ${q} y se compran ${formatQty(s.compraMes)} ${s.unidad} por mes (${veces} veces más). ¿Un conteo en gramos o algo que no se descuenta?`
+}
+
+function detalleVarianza(v: ChequeoVarianza): string {
+  const dif = `${v.diferencia > 0 ? '+' : ''}${formatQty(v.diferencia)} ${v.unidad}`
+  const pct = v.pct != null ? ` (${v.pct > 0 ? '+' : ''}${Math.round(v.pct * 100)} %)` : ''
+  const cuando = format(new Date(v.ultimo), 'EEE d/MM', { locale: es })
+  return `${v.diferencia < 0 ? 'Faltó' : 'Sobró'} ${dif}${pct} contra el sistema · ${v.conteos === 1 ? '1 conteo' : `${v.conteos} conteos`}, el último ${cuando}`
 }
 
 // ---------------------------------------------------------------------------

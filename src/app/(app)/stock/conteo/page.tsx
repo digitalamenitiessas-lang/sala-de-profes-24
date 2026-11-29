@@ -10,6 +10,8 @@ import { LoadingState } from '@/components/ui/LoadingState'
 import { STOCK_AREAS, areaFromLveCategory, suggestedCountEveryDays, isStockArea, type StockArea } from '@/lib/stock/areas'
 import { coincideBusqueda } from '@/lib/buscar'
 import { dudaDeUnidad, nombreUnidad, type DudaUnidad } from '@/lib/stock/unidades'
+import { esInsumoCafe } from '@/lib/tolva/cruce'
+import { fechaOperativa } from '@/lib/attendance/jornada'
 
 // ---------------------------------------------------------------------------
 // Conteo guiado — "qué me toca contar hoy" (o puesta a cero)
@@ -19,7 +21,10 @@ import { dudaDeUnidad, nombreUnidad, type DudaUnidad } from '@/lib/stock/unidade
 //
 //   modo=hoy  (default): lo que venció su frecuencia de conteo (intermedios y
 //                        pastelería a diario, proteínas cada 3 días, barra
-//                        semanal, descartables quincenal), negativos siempre.
+//                        semanal, descartables quincenal), negativos siempre,
+//                        y el café todos los lunes (pedido de Joaquín, 28/11:
+//                        así la merma de café de la semana siempre tiene un
+//                        conteo para cruzar).
 //   modo=cero          : puesta a cero — intermedios y negativos primero,
 //                        después todo lo vinculado a Fudo.
 // ?area=cocina|pasteleria|barra|descartables|limpieza filtra el recorrido;
@@ -42,10 +47,11 @@ type Item = {
   fudo_category: string | null
 }
 
-type Bucket = 'negativo' | 'intermedio' | 'critico' | 'vencido' | 'otro'
+type Bucket = 'negativo' | 'cafe' | 'intermedio' | 'critico' | 'vencido' | 'otro'
 
 const BUCKET_META: Record<Bucket, { label: string; hint: string; tone: string }> = {
   negativo: { label: 'En negativo', hint: 'Fudo descontó ventas sin entradas cargadas: contá y corregí', tone: '#ea504c' },
+  cafe: { label: 'Café (todos los lunes)', hint: 'El café se cuenta todos los lunes: el de la tolva y el de las bolsas, en kilos', tone: '#6f4e37' },
   intermedio: { label: 'Producidos en cocina', hint: 'Milanesa cruda, bondiola, masas… se cuentan a diario', tone: '#006d5a' },
   critico: { label: 'Bajo mínimo', hint: 'Confirmá cuánto hay antes de pedir', tone: '#d4943a' },
   vencido: { label: 'Toca contar', hint: 'Venció la frecuencia de conteo de estos insumos', tone: '#8b7355' },
@@ -72,6 +78,13 @@ export default function ConteoPage() {
       <ConteoContent />
     </Suspense>
   )
+}
+
+/** Los lunes el café va primero, hasta que se cuente ese día (b14e30f, Santa Fe) */
+function cafeDeLunes(i: Pick<Item, 'name' | 'unit' | 'last_counted_at'>): boolean {
+  const esLunes = new Date(Date.now() - 3 * 3_600_000).getUTCDay() === 1
+  if (!esLunes || !esInsumoCafe(i.name, i.unit)) return false
+  return !(i.last_counted_at && fechaOperativa(new Date(i.last_counted_at)) === fechaOperativa())
 }
 
 function ConteoContent() {
@@ -142,6 +155,7 @@ function ConteoContent() {
 
   const bucketOf = (i: Item): Bucket => {
     if (i.current_qty < 0) return 'negativo'
+    if (cafeDeLunes(i)) return 'cafe'
     if (i.is_produced) return 'intermedio'
     if (i.min_qty > 0 && i.current_qty <= i.min_qty) return 'critico'
     const d = daysSince(i.last_counted_at)
@@ -150,7 +164,7 @@ function ConteoContent() {
   }
 
   const plan = useMemo(() => {
-    const order: Record<Bucket, number> = { negativo: 0, intermedio: 1, critico: 2, vencido: 3, otro: 4 }
+    const order: Record<Bucket, number> = { negativo: 0, cafe: 1, intermedio: 2, critico: 3, vencido: 4, otro: 5 }
     const scoped = countable.filter((i) => {
       // Lo ya contado en esta pasada se queda a la vista: al guardarlo cambia
       // de bucket (queda "al día") y si no, desaparecía de la lista y la barra
@@ -172,7 +186,7 @@ function ConteoContent() {
   }, [countable, showAll, modo, done, q])
 
   const grouped = useMemo(() => {
-    const g: Record<Bucket, Item[]> = { negativo: [], intermedio: [], critico: [], vencido: [], otro: [] }
+    const g: Record<Bucket, Item[]> = { negativo: [], cafe: [], intermedio: [], critico: [], vencido: [], otro: [] }
     for (const it of plan) g[bucketOf(it)].push(it)
     return g
   }, [plan])
@@ -239,7 +253,7 @@ function ConteoContent() {
       <p className="mb-3 text-[13px] leading-relaxed text-[#7d6c64]">
         {modo === 'cero'
           ? 'Contá lo que hay físicamente: el número real se escribe en Fudo y borra los negativos. Empezá por lo producido y lo negativo.'
-          : 'Lo que toca contar según su frecuencia: producidos y dulces a diario, proteínas cada 3 días, barra semanal. Cada número confirmado va a Fudo.'}
+          : 'Lo que toca contar según su frecuencia: producidos y dulces a diario, proteínas cada 3 días, barra semanal y el café todos los lunes. Cada número confirmado va a Fudo.'}
         {' '}<b>Todo en kilos, litros o unidades, nunca en gramos</b> (800 g = 0,8 kg; 500 ml = 0,5 l).
       </p>
 
