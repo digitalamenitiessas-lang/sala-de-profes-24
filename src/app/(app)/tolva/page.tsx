@@ -2,11 +2,16 @@
 
 // ---------------------------------------------------------------------------
 // Tolva de café — el cuaderno de los baristas, hecho app.
-// Igual que el papel: Inicio / Agregado / Final por turno (TM 8-16, TT 16-cierre),
-// pero el inicio se arrastra solo del turno anterior y el consumo se calcula.
+// Igual que el papel: Inicio / Agregado / Final por turno (TM hasta las 15,
+// TT de 15 al cierre: el Control de tolva de la 24 abre el turno tarde a las
+// 15:00), pero el inicio se arrastra solo del turno anterior y el consumo se
+// calcula.
+// Control (solo socios): la tolva contra los cafés vendidos y la merma de café
+// por día y semana (traído de Santa Fe, donde está en el control interno).
 // ---------------------------------------------------------------------------
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import useSWR from 'swr'
 import { format, subDays } from 'date-fns'
 import { es } from 'date-fns/locale/es'
 import { Coffee, Check, Loader2, Sun, Moon, TrendingUp } from 'lucide-react'
@@ -15,6 +20,9 @@ import { createClient } from '@/lib/supabase/client'
 import { useProfileContext } from '@/lib/hooks/use-profile'
 import { LoadingState } from '@/components/ui/LoadingState'
 import { FadeIn } from '@/components/ui/motion'
+import { cn } from '@/lib/utils'
+import { CORTE_TURNO_H, type ControlCafe } from '@/lib/tolva/cruce'
+import { ControlCafePanel } from '@/components/tolva/ControlCafe'
 
 type TolvaLog = {
   id: number
@@ -33,15 +41,23 @@ type CruceRow = {
   cafes_vendidos: number
   consumo_esperado_gr: number
   diferencia_gr: number | null
+  falta_agregado?: boolean
 }
 
 // Día operativo y turno en hora argentina, con el mismo criterio que
 // /api/tolva/cruce y fechaOperativa (jornada.ts): el día corta a las 06:00,
-// TM de 06 a 16 y TT el resto (lo de 00-06 es el TT del día anterior).
+// TM de 06 a 15 y TT el resto (lo de 00-06 es el TT del día anterior).
 function nowInArgentina() {
   const dateStr = new Date(Date.now() - 9 * 3_600_000).toISOString().slice(0, 10) // UTC-3 y corte 06:00
   const hour = Number(new Date().toLocaleString('en-GB', { timeZone: 'America/Argentina/Tucuman', hour: '2-digit', hour12: false })) % 24
-  return { dateStr, shift: (hour >= 6 && hour < 16 ? 'TM' : 'TT') as 'TM' | 'TT' }
+  return { dateStr, shift: (hour >= 6 && hour < CORTE_TURNO_H ? 'TM' : 'TT') as 'TM' | 'TT' }
+}
+
+async function fetcher<T>(url: string): Promise<T> {
+  const r = await fetch(url)
+  const j = await r.json().catch(() => null)
+  if (!r.ok || !j) throw new Error(j?.error ?? 'No se pudo cargar')
+  return j as T
 }
 
 const consumption = (l: Pick<TolvaLog, 'start_gr' | 'added_gr' | 'end_gr'>) =>
@@ -52,6 +68,9 @@ export default function TolvaPage() {
   const supabase = useMemo(() => createClient(), [])
 
   const [{ dateStr, shift }] = useState(nowInArgentina)
+  const esSocio = profile?.role === 'socio'
+  const [vista, setVista] = useState<'hoy' | 'control'>('hoy')
+  const control = useSWR<ControlCafe>(esSocio && vista === 'control' ? '/api/tolva/control' : null, fetcher, { revalidateOnFocus: false })
   const [logs, setLogs] = useState<TolvaLog[]>([])
   const [cruce, setCruce] = useState<Map<string, CruceRow>>(new Map())
   const [grPorCafe, setGrPorCafe] = useState(17)
@@ -73,8 +92,10 @@ export default function TolvaPage() {
     const rows = (data ?? []) as TolvaLog[]
     setLogs(rows)
 
-    // Cruce con ventas — solo socios (info de gestión, no del barista)
-    if (profile?.role === 'socio') {
+    // Cruce con ventas — solo socios (info de gestión, no del barista).
+    // esSocio va en las dependencias: antes se leía el perfil del primer
+    // render (todavía vacío) y al abrir la pantalla directo el cruce no salía.
+    if (esSocio) {
       fetch('/api/tolva/cruce?dias=14')
         .then(r => r.json())
         .then(d => {
@@ -98,7 +119,7 @@ export default function TolvaPage() {
       if (previous?.end_gr != null) setStartGr(previous.end_gr.toString())
     }
     setLoading(false)
-  }, [supabase, dateStr, shift])
+  }, [supabase, dateStr, shift, esSocio])
 
   useEffect(() => { if (profile) fetchLogs() }, [profile, fetchLogs])
 
@@ -163,6 +184,24 @@ export default function TolvaPage() {
         </div>
       </FadeIn>
 
+      {esSocio && (
+        <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#f3efe9] p-1">
+          {(['hoy', 'control'] as const).map((v) => (
+            <button
+              key={v}
+              type="button"
+              onClick={() => setVista(v)}
+              className={cn('rounded-lg py-2 text-[12.5px] font-semibold', vista === v ? 'bg-white text-[#3d2c24] shadow-sm' : 'text-[#7d6c64]')}
+            >
+              {v === 'hoy' ? 'Turnos' : 'Control'}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {vista === 'control' && esSocio ? (
+        <ControlCafePanel datos={control.data} cargando={control.isLoading} error={control.error ? (control.error as Error).message : null} />
+      ) : (<>
       {/* Turno actual */}
       <FadeIn delay={0.05}>
         <div className="rounded-2xl bg-white p-4 ring-1 ring-[#ebe6df]">
@@ -218,7 +257,7 @@ export default function TolvaPage() {
             Guardar turno
           </button>
           <p className="mt-1.5 text-center text-[10px] text-[#a39e97]">
-            Al arrancar cargá el inicio (viene solo del turno anterior). Al cerrar, el final.
+            Al arrancar cargá el inicio (viene solo del turno anterior). Cada vez que cargues café, sumalo en «Agregado». Al cerrar, el final.
           </p>
         </div>
       </FadeIn>
@@ -272,7 +311,9 @@ export default function TolvaPage() {
                         {l.start_gr ?? '—'} gr {l.added_gr > 0 && `+ ${l.added_gr}`} → {l.end_gr ?? 'abierto'}
                       </p>
                     </div>
-                    {c != null ? (
+                    {c != null && c < -15 ? (
+                      <span className="rounded-full bg-[#fdf3e3] px-2.5 py-1 text-[10px] font-bold text-[#9a6418]" title="El final es mayor que el inicio: cargaron café y no lo anotaron en «Agregado»">falta lo agregado</span>
+                    ) : c != null ? (
                       <span className="rounded-full bg-[#8b5e34]/10 px-2.5 py-1 text-[11px] font-bold text-[#8b5e34]">{c} gr</span>
                     ) : (
                       <span className="rounded-full bg-[#f3efe9] px-2.5 py-1 text-[10px] font-semibold text-[#a39e97]">sin cerrar</span>
@@ -297,6 +338,7 @@ export default function TolvaPage() {
           </div>
         </div>
       </FadeIn>
+      </>)}
     </div>
   )
 }
