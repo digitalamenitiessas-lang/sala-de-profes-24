@@ -427,7 +427,7 @@ export async function GET() {
     // Las reglas corren con la categoría de siempre (ver categoriaDeReglas):
     // el orden nuevo de la pantalla de Stock no cambia los avisos.
     const stockItems = ((stockRes.data ?? []) as unknown as (StockRow & { is_produced?: boolean | null })[])
-      .map(({ is_produced, ...item }) => ({ ...item, category: categoriaDeReglas({ category: item.category, is_produced }) }))
+      .map(({ is_produced, ...item }) => ({ ...item, category: categoriaDeReglas({ category: item.category, is_produced, unit: item.unit }) }))
     const menuItems = (menuRes.data ?? []) as unknown as MenuRow[]
     const menuCategories = (menuCategoriesRes.data ?? []) as MenuCategoryRow[]
     const fudoSales = (salesRes.data ?? []) as FudoSaleRow[]

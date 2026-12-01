@@ -157,10 +157,15 @@ function normalize(value: string | null | undefined): string {
  * - lo que se produce en casa (hamburguesas, milanesas, porciones de muzza,
  *   masa de wrap) como elaborado aunque se muestre en Carnes, Lácteos o
  *   Panadería: no son carne cruda por kilo ni leche.
+ * - En la 24, lo porcionado que llega de Santa Fe (medallones, supremas,
+ *   porciones de bondiola o vacío) no está marcado como producido y se cuenta
+ *   por unidad: en Carnes se trata como elaborado, no como carne por kilo (si
+ *   no, saltaba «debería controlarse en kg»).
  */
-export function categoriaDeReglas(item: { category: string | null; is_produced?: boolean | null }): StockCategoryValue {
+export function categoriaDeReglas(item: { category: string | null; is_produced?: boolean | null; unit?: string | null }): StockCategoryValue {
   const c = (item.category ?? 'otros') as StockCategoryValue
   if (item.is_produced && (c === 'carnes' || c === 'lacteos' || c === 'panaderia')) return 'elaborados'
+  if (c === 'carnes' && (item.unit ?? '').trim().toLowerCase() === 'unidad') return 'elaborados'
   switch (c) {
     case 'fiambres': return 'carnes'
     case 'empanadas': return 'elaborados'
