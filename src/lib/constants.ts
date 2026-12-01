@@ -73,17 +73,23 @@ export const PRIORITY_OPTIONS = Object.entries(PRIORITIES).map(
 // Stock categories
 // ---------------------------------------------------------------------------
 
+// El orden es el de la pantalla de Stock: primero lo de la planilla de conteo
+// de cocina (panadería, carnes, empanadas, lácteos, fiambres), después el resto.
 export const STOCK_CATEGORIES = {
-  bebidas: { label: 'Bebidas', icon: '🥤' },
-  lacteos: { label: 'Lácteos', icon: '🥛' },
+  panaderia: { label: 'Panadería', icon: '🍞' },
   carnes: { label: 'Carnes', icon: '🥩' },
+  empanadas: { label: 'Empanadas', icon: '🥟' },
+  lacteos: { label: 'Lácteos', icon: '🥛' },
+  fiambres: { label: 'Fiambres', icon: '🥓' },
+  elaborados: { label: 'Elaborados', icon: '🍲' },
   verduras: { label: 'Verduras', icon: '🥬' },
   frutas: { label: 'Frutas', icon: '🍎' },
-  panaderia: { label: 'Panadería', icon: '🍞' },
-  elaborados: { label: 'Elaborados', icon: '🥟' },
-  condimentos: { label: 'Condimentos', icon: '🧂' },
-  limpieza: { label: 'Limpieza', icon: '🧹' },
+  pasteleria: { label: 'Pastelería', icon: '🧁' },
+  almacen: { label: 'Almacén', icon: '🫙' },
+  condimentos: { label: 'Condimentos e infusiones', icon: '🧂' },
+  bebidas: { label: 'Bebidas', icon: '🥤' },
   desechables: { label: 'Desechables', icon: '🥡' },
+  limpieza: { label: 'Limpieza', icon: '🧹' },
   otros: { label: 'Otros', icon: '📦' },
 } as const
 

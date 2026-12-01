@@ -147,6 +147,29 @@ function normalize(value: string | null | undefined): string {
     .trim()
 }
 
+/**
+ * Categoría con la que corren las reglas automáticas (vida útil, unidad
+ * esperada, cantidades raras). Las categorías de la pantalla de Stock se
+ * ordenaron como la planilla de conteo de cocina (01/12/2026), pero las reglas
+ * siguen tratando cada insumo como antes:
+ * - fiambres como carnes, empanadas como elaborados, pastelería como
+ *   panadería y almacén como otros;
+ * - lo que se produce en casa (hamburguesas, milanesas, porciones de muzza,
+ *   masa de wrap) como elaborado aunque se muestre en Carnes, Lácteos o
+ *   Panadería: no son carne cruda por kilo ni leche.
+ */
+export function categoriaDeReglas(item: { category: string | null; is_produced?: boolean | null }): StockCategoryValue {
+  const c = (item.category ?? 'otros') as StockCategoryValue
+  if (item.is_produced && (c === 'carnes' || c === 'lacteos' || c === 'panaderia')) return 'elaborados'
+  switch (c) {
+    case 'fiambres': return 'carnes'
+    case 'empanadas': return 'elaborados'
+    case 'pasteleria': return 'panaderia'
+    case 'almacen': return 'otros'
+    default: return c
+  }
+}
+
 export function isFinishedGood(item: { fudo_product_id?: string | null; unit?: string | null }) {
   return Boolean(item.fudo_product_id) && (item.unit ?? '') === 'unidad'
 }

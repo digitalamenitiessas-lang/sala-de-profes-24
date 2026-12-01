@@ -26,6 +26,7 @@ export type KitchenOrderStatusValue = 'pending' | 'ordered' | 'received' | 'canc
 
 // Legacy enum types (UI existente los usa, se van a eliminar al migrar cada página)
 export type StockCategoryValue = 'bebidas' | 'lacteos' | 'carnes' | 'verduras' | 'frutas' | 'panaderia' | 'elaborados' | 'condimentos' | 'limpieza' | 'desechables' | 'otros'
+  | 'empanadas' | 'fiambres' | 'pasteleria' | 'almacen'
 export type RecipeCategoryValue = 'bebidas' | 'platos' | 'postres' | 'snacks'
 export type MenuItemCategoryValue =
   | 'desayunos_meriendas'

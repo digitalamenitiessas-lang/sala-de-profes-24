@@ -21,7 +21,7 @@ import {
   COLORS, getSemaphore, getCriticality, getCriticalityRank, getStockSource, formatQty,
 } from '@/lib/stock/helpers'
 import {
-  STOCK_AREAS, areaFromLveCategory, groupLabel, suggestedCountEveryDays, isStockArea, type StockArea,
+  STOCK_AREAS, areaFromLveCategory, suggestedCountEveryDays, isStockArea, type StockArea,
 } from '@/lib/stock/areas'
 import { esCostoConfiable } from '@/lib/costos/confiable'
 import { CountSheet } from './_components/CountSheet'
@@ -155,7 +155,8 @@ function StockPageContent() {
     if (area !== 'all') list = list.filter((i) => areaOf(i) === area)
     if (search.trim()) {
       // Por palabras: "vaso 6 oz" encuentra "Vaso polipapel 6oz"
-      list = list.filter((i) => coincideBusqueda(i.name, search) || coincideBusqueda(i.fudo_category ?? '', search))
+      list = list.filter((i) => coincideBusqueda(i.name, search) || coincideBusqueda(i.fudo_category ?? '', search)
+        || coincideBusqueda(categoriaDe(i).label, search))
     }
     if (quick === 'criticos') list = list.filter((i) => getSemaphore(i) === 'red')
     else if (quick === 'intermedios') list = list.filter((i) => Boolean(i.is_produced))
@@ -171,19 +172,23 @@ function StockPageContent() {
     sin_area: items.filter((i) => !isStockArea(i.area) && areaFromLveCategory(i.category) === 'otros').length,
   }), [filtered, items])
 
+  // Agrupado por categoría de la app, en el orden de STOCK_CATEGORIES (el de
+  // la planilla de conteo de cocina: panadería, carnes, empanadas, lácteos,
+  // fiambres y después el resto). Antes agrupaba por la categoría de Fudo.
   const groups = useMemo(() => {
-    const map = new Map<string, StockItem[]>()
+    const map = new Map<string, { label: string; orden: number; list: StockItem[] }>()
     for (const item of filtered) {
-      const label = groupLabel(item, (c) => STOCK_CATEGORIES[c as keyof typeof STOCK_CATEGORIES]?.label ?? c)
-      map.set(label, [...(map.get(label) ?? []), item])
+      const cat = categoriaDe(item)
+      const g = map.get(cat.label) ?? { label: cat.label, orden: cat.orden, list: [] }
+      g.list.push(item)
+      map.set(cat.label, g)
     }
-    const entries = [...map.entries()].map(([label, list]) => {
+    const entries = [...map.values()].map(({ label, orden, list }) => {
       list.sort((a, b) => getCriticalityRank(a) - getCriticalityRank(b) || a.name.localeCompare(b.name))
       const critical = list.filter((i) => getSemaphore(i) === 'red').length
-      return { label, list, critical }
+      return { label, orden, list, critical }
     })
-    // Grupos con críticos primero, después alfabético
-    entries.sort((a, b) => (b.critical > 0 ? 1 : 0) - (a.critical > 0 ? 1 : 0) || a.label.localeCompare(b.label))
+    entries.sort((a, b) => a.orden - b.orden || a.label.localeCompare(b.label))
     return entries
   }, [filtered])
 
@@ -491,4 +496,14 @@ function StockRow({ item, showMoney, onClick }: { item: StockItem; showMoney: bo
       <ChevronRight className="size-4 shrink-0 text-[#d9d2c9]" />
     </button>
   )
+}
+
+// Categoría de la app para agrupar la lista. Las que no están en
+// STOCK_CATEGORIES (viejas, como 'proteinas') van al final con su nombre.
+const ORDEN_CATEGORIAS = Object.keys(STOCK_CATEGORIES)
+function categoriaDe(item: { category?: string | null }): { label: string; orden: number } {
+  const key = item.category || 'otros'
+  const conf = STOCK_CATEGORIES[key as keyof typeof STOCK_CATEGORIES]
+  if (!conf) return { label: key, orden: ORDEN_CATEGORIAS.length }
+  return { label: `${conf.icon} ${conf.label}`, orden: ORDEN_CATEGORIAS.indexOf(key) }
 }

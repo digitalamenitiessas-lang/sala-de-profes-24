@@ -38,10 +38,14 @@ export function areaFromLveCategory(category: string | null | undefined): StockA
     case 'lacteos':
     case 'condimentos':
     case 'elaborados':
+    case 'empanadas':
+    case 'fiambres':
+    case 'almacen':
     case 'proteinas':
     case 'pastas':
       return 'cocina'
     case 'panaderia':
+    case 'pasteleria':
       return 'pasteleria'
     case 'bebidas':
       return 'barra'
@@ -88,14 +92,16 @@ export function mapFudoIngredientCategory(fudoCategory: string | null | undefine
   if (c.startsWith('pan')) return { area: 'pasteleria', category: 'panaderia', isPreProduct: false }
   if (c.includes('fruta') || c.includes('verdura')) return { area: 'cocina', category: 'verduras', isPreProduct: false }
   if (c.includes('carne')) return { area: 'cocina', category: 'carnes', isPreProduct: false }
-  if (c.includes('fiambre')) return { area: 'cocina', category: 'carnes', isPreProduct: false }
+  if (c.includes('fiambre')) return { area: 'cocina', category: 'fiambres', isPreProduct: false }
   if (c.includes('lacteo') || c.includes('queso')) return { area: 'cocina', category: 'lacteos', isPreProduct: false }
   if (c.includes('condimento') || c.includes('especia') || c.includes('aceite')) {
     return { area: 'cocina', category: 'condimentos', isPreProduct: false }
   }
-  if (c.includes('empanada')) return { area: 'cocina', category: 'elaborados', isPreProduct: false }
-  // Almacén, Forrajería, Harina y +, Congelados, Varios, Sin Tacc → cocina, sin
-  // categoría LVE forzada (la categoría de Fudo se muestra tal cual en la UI).
+  if (c.includes('empanada')) return { area: 'cocina', category: 'empanadas', isPreProduct: false }
+  if (c.includes('almacen') || c.includes('forrajer') || c.includes('harina')) {
+    return { area: 'cocina', category: 'almacen', isPreProduct: false }
+  }
+  // Congelados, Varios, Sin Tacc → cocina, sin categoría LVE forzada
   return { area: 'cocina', category: null, isPreProduct: false }
 }
 
@@ -118,21 +124,16 @@ export function mapFudoProductCategory(fudoCategory: string | null | undefined):
   // pasta frola, tostadas), las gaseosas y aguas en "Refrescos" y las bebidas
   // con alcohol en "Cervezas", "Vinos" y "Tragos".
   if (c.includes('pastel') || c.includes('postre') || c.includes('desayuno') || c.includes('merienda') || c.includes('team dulce') || c.includes('team salado') || c.includes('tacc')) {
-    return { area: 'pasteleria', category: 'panaderia' }
+    return { area: 'pasteleria', category: 'pasteleria' }
   }
   if (c.includes('bebida') || c.includes('refresc') || c.includes('gaseosa') || c.includes('cerveza') || c.includes('vino') || c.includes('trago') || c.includes('leche') || c.includes('cafe') || c.includes('infusion') || c.includes('copa') || c.includes('filtrado')) {
     return { area: 'barra', category: 'bebidas' }
   }
+  if (c.includes('empanada')) return { area: 'cocina', category: 'empanadas' }
   // Platos, entradas, pizzas, take away, PEYA, personal, etc.
   return { area: 'cocina', category: 'elaborados' }
 }
 
-/** Etiqueta legible de agrupación: categoría Fudo si existe, si no la LVE. */
-export function groupLabel(item: { fudo_category?: string | null; category?: string | null }, lveLabel: (c: string) => string): string {
-  const fc = (item.fudo_category ?? '').trim()
-  if (fc) return fc
-  return lveLabel(item.category ?? 'otros')
-}
 
 /**
  * Frecuencia sugerida de conteo por área/tipo (días). Sirve para el conteo
@@ -147,10 +148,10 @@ export function suggestedCountEveryDays(item: {
   if (item.is_produced) return 1
   // El pan se compra y se gasta todos los días: a diario esté en el área que
   // esté (los panes se cuentan en Cocina, no en Pastelería).
-  if (item.category === 'panaderia') return 1
+  if (item.category === 'panaderia' || item.category === 'pasteleria') return 1
   const area = isStockArea(item.area) ? item.area : areaFromLveCategory(item.category)
   if (area === 'pasteleria') return 1
-  if (item.category === 'carnes' || item.category === 'verduras' || item.category === 'frutas' || item.category === 'lacteos') return 3
+  if (item.category === 'carnes' || item.category === 'fiambres' || item.category === 'verduras' || item.category === 'frutas' || item.category === 'lacteos') return 3
   if (area === 'barra') return 7
   if (area === 'descartables' || area === 'limpieza') return 14
   return 7

@@ -4,6 +4,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { isManagerOrAbove } from '@/lib/roles'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
+  categoriaDeReglas,
   deriveSector,
   getOverstockThreshold,
   getPromoTitle,
@@ -371,7 +372,7 @@ export async function GET() {
     const [stockRes, menuRes, menuCategoriesRes, salesRes] = await Promise.all([
       admin
         .from('stock_items')
-        .select('id, name, category, unit, current_qty, min_qty, cost_per_unit, shelf_life_days, notes, updated_at, fudo_product_id, fudo_ingredient_id, fudo_skip')
+        .select('id, name, category, is_produced, unit, current_qty, min_qty, cost_per_unit, shelf_life_days, notes, updated_at, fudo_product_id, fudo_ingredient_id, fudo_skip')
         .eq('is_active', true)
         .order('name'),
       admin
@@ -423,7 +424,10 @@ export async function GET() {
         .eq('is_active', true),
     ])
 
-    const stockItems = (stockRes.data ?? []) as unknown as StockRow[]
+    // Las reglas corren con la categoría de siempre (ver categoriaDeReglas):
+    // el orden nuevo de la pantalla de Stock no cambia los avisos.
+    const stockItems = ((stockRes.data ?? []) as unknown as (StockRow & { is_produced?: boolean | null })[])
+      .map(({ is_produced, ...item }) => ({ ...item, category: categoriaDeReglas({ category: item.category, is_produced }) }))
     const menuItems = (menuRes.data ?? []) as unknown as MenuRow[]
     const menuCategories = (menuCategoriesRes.data ?? []) as MenuCategoryRow[]
     const fudoSales = (salesRes.data ?? []) as FudoSaleRow[]

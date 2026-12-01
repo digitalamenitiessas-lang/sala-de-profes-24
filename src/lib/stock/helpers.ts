@@ -1,6 +1,6 @@
 import type { StockItem } from '@/lib/hooks/use-stock'
 import type { StockCategoryValue } from '@/types/database'
-import { type StockPriority } from '@/lib/stock/intelligence'
+import { categoriaDeReglas, type StockPriority } from '@/lib/stock/intelligence'
 import type { StockAnomalyItem } from '@/lib/contracts/stock-anomalies'
 
 // ---------------------------------------------------------------------------
@@ -147,7 +147,7 @@ export function getSemaphore(item: StockItem): SemaphoreColor {
 }
 
 export function isPerishableForUi(item: StockItem) {
-  return Boolean(item.fudo_product_id) || PERISHABLE_CATEGORIES.has(item.category)
+  return Boolean(item.fudo_product_id) || PERISHABLE_CATEGORIES.has(categoriaDeReglas(item))
 }
 
 export function getStockSource(item: StockItem) {
