@@ -125,6 +125,13 @@ export const DEFAULT_NOTIFICATION_EVENTS: Record<string, NotificationEventConfig
     target_roles: ['socio', 'encargado'],
     target_user_ids: [],
   },
+  tienda_venta_pagada: {
+    label: 'Venta web pagada',
+    description: 'Mercado Pago confirmó el pago de una venta web (o hay un pago para revisar).',
+    enabled: true,
+    target_roles: ['socio', 'encargado'],
+    target_user_ids: [],
+  },
 }
 
 export type NotificationEventKey = keyof typeof DEFAULT_NOTIFICATION_EVENTS

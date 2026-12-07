@@ -160,7 +160,16 @@ export type VentaPublica = {
   }
   /** Descuento aplicado (ya restado del total). null si no hubo. */
   descuento: { monto: number; promo: string | null } | null
+  /** Medios de pago online de la sucursal (el ticket muestra "Pagar con Mercado Pago"). */
+  pago_online: { mercadopago: boolean }
+  /** Cómo se pagó (null mientras está pendiente). */
+  pago_metodo: PagoMetodo | null
 }
+
+export type PagoMetodo = 'transferencia' | 'mercadopago'
+
+/** Respuesta 200 de POST /api/tienda/publico/ventas/{codigo}/pago */
+export type LinkPagoRespuesta = { url: string }
 
 /** Teléfono argentino tal como lo escribe la gente: "381 555-1234", "+54 9 381 5551234". */
 export const TELEFONO_REGEX = /^[+]?[\d\s()-]{8,20}$/
@@ -220,6 +229,7 @@ export const CODIGOS_ERROR = [
   'producto_no_disponible', // 409: producto inexistente, sin stock o sin precio
   'demasiados_pedidos', // 429: límite de pedidos pendientes por teléfono
   'no_encontrada', // 404: código inexistente o token incorrecto (misma respuesta a propósito)
+  'pago_no_disponible', // 409: la sucursal no cobra online o la venta ya no se puede pagar
   'error_interno', // 500
 ] as const
 export type CodigoError = (typeof CODIGOS_ERROR)[number]
@@ -244,6 +254,7 @@ export const STATUS_POR_ERROR: Record<CodigoError, number> = {
   producto_no_disponible: 409,
   demasiados_pedidos: 429,
   no_encontrada: 404,
+  pago_no_disponible: 409,
   error_interno: 500,
 }
 
@@ -341,6 +352,10 @@ export type TiendaVentaRow = {
   descuento?: Numerico
   promo_nombre?: string | null
   codigo_promo?: string | null
+  // Mercado Pago (20261209_tienda_mercadopago.sql)
+  pago_metodo?: PagoMetodo | null
+  mp_preference_id?: string | null
+  mp_payment_id?: string | null
 }
 
 export type TiendaVentaItemRow = {
@@ -395,6 +410,8 @@ export type VentaStaff = {
   descuento: number
   promo_nombre: string | null
   codigo_promo: string | null
+  pago_metodo: PagoMetodo | null
+  mp_payment_id: string | null
 }
 
 /** GET /api/tienda/ventas */
@@ -464,6 +481,8 @@ export type RespuestaConfigStaff = {
   prefijo: string
   /** Si TIENDA_API_SECRET está cargado (nunca se devuelve el valor). */
   secreto_configurado: boolean
+  /** Mercado Pago: si hay Access Token, si es de prueba y si se validan las firmas del webhook. */
+  mercadopago: { configurado: boolean; prueba: boolean; firma: boolean }
   /** Si quien pide puede cambiar los datos de cobro (pago y whatsapp): solo un socio. */
   puede_editar_cobro: boolean
 }

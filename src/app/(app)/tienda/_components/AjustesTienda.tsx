@@ -2,7 +2,7 @@
 
 import { useId, useRef, useState, type ReactNode } from 'react'
 import useSWR from 'swr'
-import { AlertTriangle, Camera, Check, ImageOff, KeyRound, Loader2, Lock, Plus, Save, X } from 'lucide-react'
+import { AlertTriangle, Camera, Check, ImageOff, KeyRound, CreditCard, Loader2, Lock, Plus, Save, X } from 'lucide-react'
 import { apiFetcher } from '@/lib/swr/fetchers'
 import { errorToast, successToast } from '@/lib/toast-helpers'
 import { cn } from '@/lib/utils'
@@ -406,8 +406,19 @@ function Formulario({ datos, onGuardado }: { datos: RespuestaConfigStaff; onGuar
             <span>Conexión con la web configurada (TIENDA_API_SECRET cargado).</span>
           ) : (
             <span className="font-semibold text-[#ea504c]">
-              Falta TIENDA_API_SECRET en la VPS (/etc/salaprofes24/app.env): la web no puede crear ventas en esta sucursal.
+              Falta TIENDA_API_SECRET en el app.env de la VPS: la web no puede crear ventas en esta sucursal.
             </span>
+          )}
+        </p>
+        <p className="flex items-center gap-1.5">
+          <CreditCard className="size-3.5 shrink-0" aria-hidden />
+          {datos.mercadopago?.configurado ? (
+            <span>
+              Mercado Pago conectado{datos.mercadopago.prueba ? ' en MODO PRUEBA (los pagos no son reales)' : ''}: el ticket ofrece pagar con Mercado Pago y el pago se confirma solo.
+              {!datos.mercadopago.firma && ' Falta MP_WEBHOOK_SECRET (recomendado).'}
+            </span>
+          ) : (
+            <span>Mercado Pago sin conectar: el cliente paga solo por transferencia (falta MP_ACCESS_TOKEN en el app.env de la VPS).</span>
           )}
         </p>
         <p>

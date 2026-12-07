@@ -10,6 +10,12 @@ import type {
   VentaStaff,
 } from './tipos'
 
+/** Igual que mpConfigurado() de mercadopago.ts (sin importarlo: evita el ciclo). */
+function mpConfigurado(): boolean {
+  const t = process.env.MP_ACCESS_TOKEN?.trim()
+  return Boolean(t && t.length >= 20)
+}
+
 // ---------------------------------------------------------------------------
 // Tienda web — ventas: tokens, lectura y mapeo a la forma del contrato
 // ---------------------------------------------------------------------------
@@ -172,6 +178,8 @@ export function aVentaPublica({ venta, items }: VentaConItems, config: TiendaCon
       enviado_at: venta.enviado_at ?? null,
     },
     descuento: numero(venta.descuento) > 0 ? { monto: numero(venta.descuento), promo: venta.promo_nombre ?? null } : null,
+    pago_online: { mercadopago: mpConfigurado() },
+    pago_metodo: venta.pago_metodo ?? null,
   }
 }
 
@@ -223,6 +231,8 @@ export function aVentaStaff(
     descuento: numero(venta.descuento),
     promo_nombre: venta.promo_nombre ?? null,
     codigo_promo: venta.codigo_promo ?? null,
+    pago_metodo: venta.pago_metodo ?? null,
+    mp_payment_id: venta.mp_payment_id ?? null,
   }
 }
 

@@ -1,5 +1,6 @@
 import { protegerRutaPublica } from '@/lib/tienda/auth'
 import { leerConfig } from '@/lib/tienda/config'
+import { conciliarVenta } from '@/lib/tienda/mercadopago'
 import { faltaMigracion, tiendaAdmin } from '@/lib/tienda/db'
 import { detalleError, errorInterno, jsonPublico, noEncontrada } from '@/lib/tienda/respuestas'
 import type { ConsultarVentaRespuesta } from '@/lib/tienda/tipos'
@@ -41,10 +42,15 @@ export async function GET(request: Request, context: { params: Promise<{ codigo:
     const admin = tiendaAdmin()
     await vencerPendientes(admin)
 
-    const cargada = await cargarVenta(admin, { codigo })
+    let cargada = await cargarVenta(admin, { codigo })
     // Se compara siempre (aunque no exista) para que el tiempo no delate nada.
     const coincide = hashesIguales(hashToken(token), cargada?.venta.token_hash ?? HASH_RELLENO)
     if (!cargada || !coincide || cargada.items.length === 0) return noEncontrada()
+
+    // Si pidió link de Mercado Pago y sigue sin pagar, se pregunta a MP (por si el aviso no llegó).
+    if (await conciliarVenta(admin, cargada.venta)) {
+      cargada = (await cargarVenta(admin, { codigo })) ?? cargada
+    }
 
     const config = await leerConfig(admin)
     const respuesta: ConsultarVentaRespuesta = { venta: aVentaPublica(cargada, config) }

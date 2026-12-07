@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { logAudit } from '@/lib/audit'
 import { isSocio } from '@/lib/roles'
 import { requireRolActivo, tiendaSecretoConfigurado } from '@/lib/tienda/auth'
+import { mpConfigurado, mpModoPrueba } from '@/lib/tienda/mercadopago'
 import {
   aplicarPatchConfig,
   aProductoStaff,
@@ -41,6 +42,11 @@ async function armarRespuesta(admin: TiendaDb, role: string): Promise<RespuestaC
     productos: productos.map(aProductoStaff),
     prefijo: prefijoCodigo(),
     secreto_configurado: tiendaSecretoConfigurado(),
+    mercadopago: {
+      configurado: mpConfigurado(),
+      prueba: mpModoPrueba(),
+      firma: Boolean(process.env.MP_WEBHOOK_SECRET?.trim()),
+    },
     puede_editar_cobro: isSocio(role),
   }
 }

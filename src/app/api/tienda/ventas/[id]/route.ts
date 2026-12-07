@@ -139,7 +139,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
 
     const ahora = new Date().toISOString()
     const cambios: Record<string, unknown> = { estado: destino }
-    if (destino === 'pagado') Object.assign(cambios, { pagado_at: ahora, pagado_por: user.id })
+    if (destino === 'pagado') Object.assign(cambios, { pagado_at: ahora, pagado_por: user.id, ...(actual.pago_metodo !== undefined ? { pago_metodo: 'transferencia' } : {}) })
     if (vencida) Object.assign(cambios, { cancelado_at: null, cancelado_por: null, motivo_cancelacion: null })
     if (destino === 'en_camino') {
       Object.assign(cambios, { enviado_at: ahora, enviado_por: user.id, seguimiento_url: seguimiento.valor })

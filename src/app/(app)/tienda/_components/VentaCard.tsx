@@ -250,7 +250,7 @@ export function VentaCard({ venta, esManager, ahora, onAccion }: Props) {
         )}
         {venta.pagado_at && (
           <p className="text-[#a39e97]">
-            Cobrado {fmtFechaHora(venta.pagado_at)}{venta.pagado_por_nombre ? ` por ${venta.pagado_por_nombre}` : ''}
+            Cobrado {fmtFechaHora(venta.pagado_at)}{venta.pago_metodo === 'mercadopago' ? ` con Mercado Pago${venta.mp_payment_id ? ` (operación ${venta.mp_payment_id})` : ''}` : venta.pagado_por_nombre ? ` por ${venta.pagado_por_nombre}` : ''}
           </p>
         )}
         {venta.enviado_at && (
