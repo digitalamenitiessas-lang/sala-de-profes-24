@@ -11,9 +11,11 @@
 // cobro (alias, CBU, titular, banco, CUIT y WhatsApp), solo socio.
 // ---------------------------------------------------------------------------
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import useSWR from 'swr'
-import { Lock, Settings2, ShoppingBag, Tag, X, AlertTriangle, RefreshCw } from 'lucide-react'
+import { toast } from 'sonner'
+import { Lock, Settings2, ShoppingBag, Tag, X, AlertTriangle, RefreshCw, Search } from 'lucide-react'
+import { playSchoolBell } from '@/lib/sounds'
 import { useProfileContext } from '@/lib/hooks/use-profile'
 import { isManagerOrAbove } from '@/lib/roles'
 import { apiFetcher } from '@/lib/swr/fetchers'
@@ -74,6 +76,7 @@ export default function TiendaPage() {
   const { profile, loading: cargandoPerfil } = useProfileContext()
   const [tab, setTab] = useState<EstadoVenta>('pendiente_pago')
   const [panel, setPanel] = useState<'ajustes' | 'promos' | null>(null)
+  const [busqueda, setBusqueda] = useState('')
   const ahora = useAhora()
 
   const puedeVer = ROLES_TIENDA.has(profile?.role ?? '')
@@ -112,6 +115,21 @@ export default function TiendaPage() {
     }
   }
 
+  // Pedido nuevo con la pantalla abierta: campana y aviso (la lista se refresca cada 30 s).
+  const pendientesAntes = useRef<number | null>(null)
+  const pendientes = data?.conteos?.pendiente_pago
+  useEffect(() => {
+    if (pendientes === undefined) return
+    const antes = pendientesAntes.current
+    pendientesAntes.current = pendientes
+    if (antes !== null && pendientes > antes) {
+      playSchoolBell()
+      toast.success(pendientes - antes === 1 ? 'Entró un pedido nuevo de la web' : `Entraron ${pendientes - antes} pedidos nuevos de la web`, {
+        description: 'Está en "Por cobrar".',
+      })
+    }
+  }, [pendientes])
+
   if (cargandoPerfil) return <LoadingState />
 
   if (!puedeVer) {
@@ -127,8 +145,17 @@ export default function TiendaPage() {
   }
 
   const tabActual = TABS.find((t) => t.key === tab) ?? TABS[0]
-  const ventas = data?.ventas ?? []
+  const filtro = busqueda.trim().toLowerCase()
+  const soloDigitos = filtro.replace(/\D/g, '')
+  const ventas = (data?.ventas ?? []).filter(
+    (v) =>
+      !filtro ||
+      v.codigo.toLowerCase().includes(filtro) ||
+      v.cliente_nombre.toLowerCase().includes(filtro) ||
+      (soloDigitos.length >= 3 && v.cliente_telefono.replace(/\D/g, '').includes(soloDigitos)),
+  )
   const conteos = data?.conteos
+  const hoy = data?.hoy
 
   return (
     <div className="mx-auto max-w-2xl space-y-4 pb-28">
@@ -136,7 +163,7 @@ export default function TiendaPage() {
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
             <h1 className="font-display text-2xl font-bold tracking-tight text-[#3d2c24]">Tienda web</h1>
-            <p className="section-label mt-0.5">Café de la casa vendido desde la web</p>
+            <p className="section-label mt-0.5">Pedidos de la web: café, Box y más</p>
           </div>
           {esManager && (
             <>
@@ -174,6 +201,23 @@ export default function TiendaPage() {
             {panel === 'ajustes' ? <AjustesTienda /> : <PromosTienda />}
           </section>
         </FadeIn>
+      )}
+
+      {/* Resumen del día */}
+      {hoy && conteos && (
+        <div className="grid grid-cols-3 gap-2">
+          {[
+            { label: 'Pedidos hoy', valor: String(hoy.pedidos) },
+            { label: 'Cobrado hoy', valor: fmtPesos(hoy.cobrado), extra: hoy.cobrado_mp > 0 ? `${fmtPesos(hoy.cobrado_mp)} por MP` : null },
+            { label: 'Por preparar', valor: String((conteos.pagado ?? 0) + (conteos.en_camino ?? 0)) },
+          ].map((c) => (
+            <div key={c.label} className="rounded-2xl bg-white px-3 py-2.5 ring-1 ring-[#ebe6df]">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-[#a39e97]">{c.label}</p>
+              <p className="mt-0.5 font-display text-lg font-bold tabular-nums text-[#3d2c24]">{c.valor}</p>
+              {c.extra && <p className="text-[10px] text-[#7d6c64]">{c.extra}</p>}
+            </div>
+          ))}
+        </div>
       )}
 
       {/* Pestañas */}
@@ -218,6 +262,18 @@ export default function TiendaPage() {
         </button>
       </div>
 
+      <label className="flex h-11 items-center gap-2 rounded-xl bg-white px-3 ring-1 ring-[#ebe6df] focus-within:ring-[#006d5a]">
+        <Search className="size-4 shrink-0 text-[#a39e97]" aria-hidden />
+        <span className="sr-only">Buscar en esta pestaña</span>
+        <input
+          type="search"
+          value={busqueda}
+          onChange={(e) => setBusqueda(e.target.value)}
+          placeholder="Buscar por código, nombre o teléfono"
+          className="min-w-0 flex-1 bg-transparent text-sm text-[#3d2c24] outline-none placeholder:text-[#a39e97]"
+        />
+      </label>
+
       <div id="tienda-lista" role="tabpanel" aria-live="polite" aria-busy={isLoading}>
         {isLoading && !data ? (
           <LoadingState message="Cargando ventas..." />
@@ -230,7 +286,11 @@ export default function TiendaPage() {
             <p className="mt-0.5 text-xs text-[#7d6c64]">{error instanceof Error ? error.message : 'Probá de nuevo en un rato.'}</p>
           </div>
         ) : ventas.length === 0 ? (
-          <EmptyState icon={ShoppingBag} title="Nada por acá" description={tabActual.vacio} />
+          <EmptyState
+            icon={ShoppingBag}
+            title="Nada por acá"
+            description={filtro ? `Ninguna venta de "${tabActual.label}" coincide con "${busqueda.trim()}".` : tabActual.vacio}
+          />
         ) : (
           <StaggerList className="space-y-3">
             {ventas.map((v) => (

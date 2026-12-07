@@ -1,6 +1,7 @@
 import { protegerRutaPublica } from '@/lib/tienda/auth'
 import { aProductoPublico, leerConfig, leerProductos, promosParaCatalogo } from '@/lib/tienda/config'
 import { faltaMigracion, tiendaAdmin } from '@/lib/tienda/db'
+import { mpConfigurado } from '@/lib/tienda/mercadopago'
 import { detalleError, errorInterno, jsonPublico } from '@/lib/tienda/respuestas'
 import { CONTRATO_VERSION, type Catalogo } from '@/lib/tienda/tipos'
 
@@ -36,6 +37,7 @@ export async function GET(request: Request) {
       vencimiento_horas: config.vencimiento_horas,
       promos: promos.promos,
       acepta_codigos: promos.acepta_codigos,
+      pago_online: { mercadopago: mpConfigurado() },
     }
     return jsonPublico(catalogo)
   } catch (err) {

@@ -119,6 +119,8 @@ export type Catalogo = {
   promos: PromoPublica[]
   /** Si hay códigos de descuento vigentes (la web muestra el campo). */
   acepta_codigos: boolean
+  /** Medios de pago online de la sucursal (además de la transferencia). */
+  pago_online: { mercadopago: boolean }
 }
 
 /* ------------------------------------------------------------------ */
@@ -418,6 +420,8 @@ export type VentaStaff = {
 export type RespuestaVentasStaff = {
   ventas: VentaStaff[]
   conteos: Record<EstadoVenta, number>
+  /** Resumen del día (hora argentina): pedidos hechos hoy y lo cobrado hoy. */
+  hoy: { pedidos: number; cobrado: number; cobrado_mp: number }
 }
 
 /** PATCH /api/tienda/ventas/[id] */

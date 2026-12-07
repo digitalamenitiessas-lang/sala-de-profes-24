@@ -24,6 +24,17 @@ export const dynamic = 'force-dynamic'
 
 const LIMITE = 200
 
+/** 00:00 de hoy en Argentina, en ISO. */
+function inicioDelDia(): string {
+  const fecha = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Argentina/Buenos_Aires',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date())
+  return new Date(`${fecha}T00:00:00-03:00`).toISOString()
+}
+
 export async function GET(request: Request) {
   const auth = await requireRolActivo(['socio', 'encargado', 'barista'])
   if (auth.response) return auth.response
@@ -41,8 +52,11 @@ export async function GET(request: Request) {
     let q = admin.from('tienda_ventas').select(COLUMNAS_VENTA).order('created_at', { ascending: false }).limit(LIMITE)
     if (estado) q = q.eq('estado', estado)
 
-    const [lista, ...conteos] = await Promise.all([
+    const desde = inicioDelDia()
+    const [lista, hechasHoy, cobradasHoy, ...conteos] = await Promise.all([
       q,
+      admin.from('tienda_ventas').select('id', { count: 'exact', head: true }).gte('created_at', desde),
+      admin.from('tienda_ventas').select('*').gte('pagado_at', desde).neq('estado', 'cancelado').limit(1000),
       ...ESTADOS_VENTA.map((e) =>
         admin.from('tienda_ventas').select('id', { count: 'exact', head: true }).eq('estado', e),
       ),
@@ -63,6 +77,13 @@ export async function GET(request: Request) {
       conteos: Object.fromEntries(
         ESTADOS_VENTA.map((e, i) => [e, conteos[i]?.count ?? 0]),
       ) as Record<EstadoVenta, number>,
+      hoy: {
+        pedidos: hechasHoy.count ?? 0,
+        cobrado: ((cobradasHoy.data ?? []) as unknown as TiendaVentaRow[]).reduce((acc, v) => acc + Number(v.total), 0),
+        cobrado_mp: ((cobradasHoy.data ?? []) as unknown as TiendaVentaRow[])
+          .filter((v) => v.pago_metodo === 'mercadopago')
+          .reduce((acc, v) => acc + Number(v.total), 0),
+      },
     }
     return NextResponse.json(respuesta, { headers: { 'Cache-Control': 'no-store' } })
   } catch (err) {

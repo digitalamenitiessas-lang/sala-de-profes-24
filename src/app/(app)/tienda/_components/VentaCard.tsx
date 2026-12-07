@@ -9,7 +9,7 @@ import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import type { VentaStaff } from '@/lib/tienda/tipos'
 import {
-  ESTADO_UI, fmtFechaHora, fmtPesos, fmtRelativo, linkMapa, linkTelefono, linkWhatsAppCliente, textoParaEnvio, unidades,
+  ESTADO_UI, fmtFechaHora, fmtPesos, fmtRelativo, linkMapa, linkTelefono, linkWhatsAppCliente, mensajeCliente, textoParaEnvio, unidades,
 } from './formato'
 
 // ---------------------------------------------------------------------------
@@ -44,7 +44,8 @@ export function VentaCard({ venta, esManager, ahora, onAccion }: Props) {
 
   const ui = ESTADO_UI[venta.estado]
   const bolsas = unidades(venta.items)
-  const wa = linkWhatsAppCliente(venta.cliente_telefono, venta.cliente_nombre, venta.codigo)
+  const mensaje = mensajeCliente(venta)
+  const wa = linkWhatsAppCliente(venta.cliente_telefono, mensaje.texto)
 
   const venceMs = new Date(venta.vence_at).getTime() - ahora
   const pendiente = venta.estado === 'pendiente_pago'
@@ -139,18 +140,22 @@ export function VentaCard({ venta, esManager, ahora, onAccion }: Props) {
           <Phone className="size-3.5" aria-hidden />
           <span className="tabular-nums">{venta.cliente_telefono}</span>
         </a>
-        {wa && (
+      </div>
+      {wa && (
+        <div className="mt-2 px-4">
           <a
             href={wa}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#e8f5f1] text-[#006d5a] active:scale-95"
-            aria-label={`Escribirle por WhatsApp a ${venta.cliente_nombre}`}
+            title={mensaje.texto}
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#e8f5f1] px-3 text-xs font-semibold text-[#006d5a] active:scale-95"
+            aria-label={`WhatsApp a ${venta.cliente_nombre}: ${mensaje.accion} (abre el mensaje armado para revisarlo)`}
           >
             <MessageCircle className="size-4" aria-hidden />
+            WhatsApp · {mensaje.accion}
           </a>
-        )}
-      </div>
+        </div>
+      )}
       {venta.cliente_email && (
         <p className="mt-1 truncate px-4 text-[11px] text-[#a39e97]">{venta.cliente_email}</p>
       )}

@@ -55,11 +55,38 @@ export function telefonoParaWhatsApp(telefono: string): string | null {
 }
 
 /** Link para escribirle al cliente por WhatsApp con el código del pedido. */
-export function linkWhatsAppCliente(telefono: string, nombre: string, codigo: string): string | null {
+/** Mensaje para el cliente según en qué anda su pedido (el equipo lo puede editar antes de mandarlo). */
+export function mensajeCliente(v: {
+  cliente_nombre: string
+  codigo: string
+  estado: EstadoVenta
+  entrega_tipo: 'retiro' | 'envio'
+  seguimiento_url: string | null
+}): { texto: string; accion: string } {
+  const pila = v.cliente_nombre.trim().split(/\s+/)[0] ?? ''
+  const hola = `¡Hola ${pila}! Te escribimos de La Vieja Escuela por tu pedido ${v.codigo} de la web.`
+  switch (v.estado) {
+    case 'pendiente_pago':
+      return { texto: `${hola} Todavía lo vemos sin pagar: ¿te ayudamos con el pago?`, accion: 'Recordar el pago' }
+    case 'pagado':
+      return v.entrega_tipo === 'envio'
+        ? { texto: `${hola} Ya recibimos el pago. Te avisamos cuando salga el envío.`, accion: 'Avisar que se pagó' }
+        : { texto: `${hola} ¡Ya está listo para retirar! Pasá cuando quieras con el código ${v.codigo}.`, accion: 'Avisar que está listo' }
+    case 'en_camino':
+      return {
+        texto: `${hola} ¡Ya salió para tu casa!${v.seguimiento_url ? ` Lo podés seguir acá: ${v.seguimiento_url}` : ''}`,
+        accion: 'Avisar que salió',
+      }
+    case 'retirado':
+      return { texto: `${hola} ¡Gracias por tu compra! Si querés contarnos qué te pareció, te leemos.`, accion: 'Agradecer' }
+    case 'cancelado':
+      return { texto: `${hola} Figura cancelado. Si querés, lo armamos de nuevo.`, accion: 'Escribirle' }
+  }
+}
+
+export function linkWhatsAppCliente(telefono: string, texto: string): string | null {
   const numero = telefonoParaWhatsApp(telefono)
   if (!numero) return null
-  const pila = nombre.trim().split(/\s+/)[0] ?? ''
-  const texto = `¡Hola ${pila}! Te escribimos de La Vieja Escuela por tu pedido ${codigo} de la web.`
   return `https://wa.me/${numero}?text=${encodeURIComponent(texto)}`
 }
 
