@@ -1,0 +1,487 @@
+// ---------------------------------------------------------------------------
+// Tienda web — tipos
+// ---------------------------------------------------------------------------
+// 1) Contrato v1 con la landing de La Vieja Escuela (copia en TypeScript puro
+//    de src/lib/tienda/contrato.ts de la landing, que es la fuente de verdad;
+//    si cambia allá, cambia acá). Ver integracion-sucursales/CONTRATO.md.
+// 2) Filas de las tablas tienda_* (supabase/migrations/20261004_tienda_web.sql).
+//    No están en src/types/database.ts a propósito: ese archivo se regenera y
+//    difiere entre sucursales. Las consultas castean a estos tipos.
+// 3) Formas de la API interna del staff (/api/tienda/ventas y /api/tienda/config).
+// ---------------------------------------------------------------------------
+
+export const CONTRATO_VERSION = 1
+
+/* ------------------------------------------------------------------ */
+/* Estados                                                             */
+/* ------------------------------------------------------------------ */
+
+// 'en_camino' solo existe en ventas con envío (migración 20261207_tienda_envios.sql).
+// 'retirado' significa entregado: lo retiró en el local o le llegó el envío.
+export const ESTADOS_VENTA = ['pendiente_pago', 'pagado', 'en_camino', 'retirado', 'cancelado'] as const
+export type EstadoVenta = (typeof ESTADOS_VENTA)[number]
+
+export function esEstadoVenta(v: unknown): v is EstadoVenta {
+  return typeof v === 'string' && (ESTADOS_VENTA as readonly string[]).includes(v)
+}
+
+/* ------------------------------------------------------------------ */
+/* Catálogo (contrato)                                                 */
+/* ------------------------------------------------------------------ */
+
+export type OpcionValor = { id: string; nombre: string }
+
+export type Opcion = {
+  /** p. ej. "molienda" */
+  id: string
+  /** p. ej. "Molienda" */
+  nombre: string
+  requerida: boolean
+  valores: OpcionValor[]
+}
+
+export type Producto = {
+  id: string
+  slug: string
+  nombre: string
+  descripcion: string | null
+  /** p. ej. "250 g" */
+  presentacion: string | null
+  /** Pesos argentinos, IVA incluido. */
+  precio: number
+  disponible: boolean
+  opciones: Opcion[]
+  max_por_pedido: number
+  /** Foto del producto (bucket público 'tienda'). null: la web usa su dibujo. */
+  imagen_url: string | null
+}
+
+export const TIPOS_PROMO = ['porcentaje', 'monto', 'envio_gratis', 'lleva_paga'] as const
+export type TipoPromo = (typeof TIPOS_PROMO)[number]
+
+/** Promo automática que la web muestra (las de código no se publican). */
+export type PromoPublica = {
+  id: string
+  nombre: string
+  descripcion: string | null
+  tipo: TipoPromo
+  /** % (porcentaje) o pesos (monto). */
+  valor: number
+  lleva: number | null
+  paga: number | null
+  /** null = vale para todo el pedido. */
+  producto_id: string | null
+  min_unidades: number
+  hasta: string | null
+}
+
+export type DatosPago = {
+  alias: string | null
+  cbu: string | null
+  titular: string | null
+  banco: string | null
+  cuit: string | null
+}
+
+export type DatosRetiro = {
+  direccion: string | null
+  horario: string | null
+  indicaciones: string | null
+}
+
+/** Envío a domicilio (Uber Envíos u otro). Si no está habilitado, solo retiro. */
+export type DatosEnvio = {
+  habilitado: boolean
+  /** Pesos que se suman al total del pedido. 0 = sin cargo. */
+  costo: number
+  /** Hasta dónde llegan, en palabras: "San Miguel de Tucumán y Yerba Buena". */
+  zona: string | null
+  indicaciones: string | null
+}
+
+export type TipoEntrega = 'retiro' | 'envio'
+
+export type Catalogo = {
+  version: typeof CONTRATO_VERSION
+  /** Interruptor general de la sucursal: si es false no se aceptan ventas. */
+  venta_habilitada: boolean
+  /** Aviso opcional para mostrar arriba del formulario. */
+  mensaje: string | null
+  productos: Producto[]
+  pago: DatosPago
+  /** Formato internacional, solo dígitos (10 a 15): 549381XXXXXXX */
+  whatsapp: string | null
+  retiro: DatosRetiro
+  envio: DatosEnvio
+  /** Horas que se reserva un pedido sin pagar antes de cancelarse. */
+  vencimiento_horas: number
+  /** Promos automáticas vigentes. Se aplica una por pedido: la que más descuenta. */
+  promos: PromoPublica[]
+  /** Si hay códigos de descuento vigentes (la web muestra el campo). */
+  acepta_codigos: boolean
+}
+
+/* ------------------------------------------------------------------ */
+/* Ventas (contrato)                                                   */
+/* ------------------------------------------------------------------ */
+
+export type ItemVenta = {
+  nombre: string
+  /** Opciones elegidas en texto: "Molido para espresso" */
+  detalle: string | null
+  cantidad: number
+  precio_unitario: number
+  subtotal: number
+}
+
+/** Lo que se devuelve a la landing. Nunca incluye el teléfono ni el email. */
+export type VentaPublica = {
+  /** Código humano, p. ej. "WEB-SF-0042" */
+  codigo: string
+  estado: EstadoVenta
+  total: number
+  items: ItemVenta[]
+  /** Solo el nombre de pila. */
+  cliente_nombre: string
+  creado_at: string
+  pagado_at: string | null
+  retirado_at: string | null
+  cancelado_at: string | null
+  vence_at: string
+  pago: DatosPago
+  whatsapp: string | null
+  retiro: DatosRetiro
+  /** Cómo se entrega. Sin la dirección: el ticket no lleva datos personales. */
+  entrega: {
+    tipo: TipoEntrega
+    costo_envio: number
+    seguimiento_url: string | null
+    enviado_at: string | null
+  }
+  /** Descuento aplicado (ya restado del total). null si no hubo. */
+  descuento: { monto: number; promo: string | null } | null
+}
+
+/** Teléfono argentino tal como lo escribe la gente: "381 555-1234", "+54 9 381 5551234". */
+export const TELEFONO_REGEX = /^[+]?[\d\s()-]{8,20}$/
+
+export type ItemPedido = {
+  producto_id: string
+  cantidad: number
+  /** { [opcion.id]: valor.id }, p. ej. { molienda: "espresso" } */
+  opciones: Record<string, string>
+}
+
+export type Entrega = {
+  tipo: TipoEntrega
+  direccion: string | null
+  referencias: string | null
+}
+
+export type Cliente = {
+  nombre: string
+  telefono: string
+  email: string | null
+}
+
+/** Body de POST /api/tienda/publico/ventas */
+export type CrearVentaBody = {
+  /** UUID generado por la landing; repetir la llamada con la misma clave no duplica la venta. */
+  idempotency_key: string
+  items: ItemPedido[]
+  cliente: Cliente
+  nota: string | null
+  origen: 'landing'
+  /** Opcional: sin entrega es retiro en el local. */
+  entrega?: Entrega
+  /** Código de descuento que escribió el cliente (opcional). */
+  codigo_promo?: string | null
+}
+
+/** Respuesta 201 (o 200 si es una repetición idempotente) */
+export type CrearVentaRespuesta = {
+  venta: VentaPublica
+  /** Secreto para consultar el estado. Acá se guarda solo su hash. */
+  token: string
+}
+
+/** Respuesta 200 de GET /api/tienda/publico/ventas/{codigo} */
+export type ConsultarVentaRespuesta = { venta: VentaPublica }
+
+/* ------------------------------------------------------------------ */
+/* Errores (contrato)                                                  */
+/* ------------------------------------------------------------------ */
+
+export const CODIGOS_ERROR = [
+  'no_autorizado', // 401: falta o no coincide el secreto
+  'datos_invalidos', // 400: body mal formado; `campo` indica cuál
+  'opcion_invalida', // 400: una opción requerida falta o no existe
+  'venta_deshabilitada', // 409: la sucursal apagó la venta web
+  'producto_no_disponible', // 409: producto inexistente, sin stock o sin precio
+  'demasiados_pedidos', // 429: límite de pedidos pendientes por teléfono
+  'no_encontrada', // 404: código inexistente o token incorrecto (misma respuesta a propósito)
+  'error_interno', // 500
+] as const
+export type CodigoError = (typeof CODIGOS_ERROR)[number]
+
+export function esCodigoError(v: unknown): v is CodigoError {
+  return typeof v === 'string' && (CODIGOS_ERROR as readonly string[]).includes(v)
+}
+
+export type ErrorRespuesta = {
+  error: string
+  codigo: CodigoError
+  /** Ruta del dato con problema ("cliente.telefono", "items.0.cantidad"). Se omite si no aplica. */
+  campo?: string
+}
+
+/** Status HTTP que corresponde a cada código de error. */
+export const STATUS_POR_ERROR: Record<CodigoError, number> = {
+  no_autorizado: 401,
+  datos_invalidos: 400,
+  opcion_invalida: 400,
+  venta_deshabilitada: 409,
+  producto_no_disponible: 409,
+  demasiados_pedidos: 429,
+  no_encontrada: 404,
+  error_interno: 500,
+}
+
+/* ------------------------------------------------------------------ */
+/* Configuración guardada en app_settings (key = 'tienda')             */
+/* ------------------------------------------------------------------ */
+
+export type TiendaConfig = {
+  venta_habilitada: boolean
+  mensaje: string | null
+  pago: DatosPago
+  whatsapp: string | null
+  retiro: DatosRetiro
+  envio: DatosEnvio
+  vencimiento_horas: number
+}
+
+/* ------------------------------------------------------------------ */
+/* Filas de las tablas                                                 */
+/* ------------------------------------------------------------------ */
+
+/** numeric de Postgres: PostgREST lo manda como number, pero por las dudas aceptamos string. */
+type Numerico = number | string
+
+export type TiendaProductoRow = {
+  id: string
+  slug: string
+  nombre: string
+  descripcion: string | null
+  presentacion: string | null
+  precio: Numerico
+  disponible: boolean
+  opciones: unknown
+  max_por_pedido: number
+  orden: number
+  created_at: string
+  updated_at: string
+  // 20261208_tienda_productos_promos.sql
+  imagen_url?: string | null
+  activo?: boolean
+}
+
+export type TiendaPromoRow = {
+  id: string
+  nombre: string
+  descripcion: string | null
+  tipo: TipoPromo
+  valor: Numerico
+  lleva: number | null
+  paga: number | null
+  producto_id: string | null
+  codigo: string | null
+  min_unidades: number
+  desde: string | null
+  hasta: string | null
+  activa: boolean
+  usos_max: number | null
+  usos: number
+  created_at: string
+  updated_at: string
+}
+
+export type TiendaVentaRow = {
+  id: string
+  numero: number
+  codigo: string
+  token_hash: string
+  idempotency_key: string
+  estado: EstadoVenta
+  cliente_nombre: string
+  cliente_telefono: string
+  cliente_email: string | null
+  nota: string | null
+  total: Numerico
+  origen: string
+  vence_at: string
+  pagado_at: string | null
+  pagado_por: string | null
+  retirado_at: string | null
+  retirado_por: string | null
+  cancelado_at: string | null
+  cancelado_por: string | null
+  motivo_cancelacion: string | null
+  created_at: string
+  updated_at: string
+  // Envíos (20261207_tienda_envios.sql): pueden faltar si la migración no corrió
+  entrega_tipo?: TipoEntrega
+  entrega_direccion?: string | null
+  entrega_referencias?: string | null
+  costo_envio?: Numerico
+  seguimiento_url?: string | null
+  enviado_at?: string | null
+  enviado_por?: string | null
+  // Promos (20261208_tienda_productos_promos.sql)
+  descuento?: Numerico
+  promo_nombre?: string | null
+  codigo_promo?: string | null
+}
+
+export type TiendaVentaItemRow = {
+  id: string
+  venta_id: string
+  producto_id: string | null
+  nombre: string
+  detalle: string | null
+  opciones: unknown
+  cantidad: number
+  precio_unitario: Numerico
+  subtotal: Numerico
+  created_at: string
+}
+
+/** Respuesta de public.tienda_crear_venta() */
+export type ResultadoCrearVenta =
+  | { ok: true; repetida: boolean; venta_id: string; codigo: string }
+  | { ok: false; codigo: string; error: string; campo: string | null }
+
+/* ------------------------------------------------------------------ */
+/* API interna del staff                                               */
+/* ------------------------------------------------------------------ */
+
+/** Venta como la ve el equipo: con teléfono, email y quién la movió. */
+export type VentaStaff = {
+  id: string
+  codigo: string
+  estado: EstadoVenta
+  cliente_nombre: string
+  cliente_telefono: string
+  cliente_email: string | null
+  nota: string | null
+  total: number
+  items: ItemVenta[]
+  creado_at: string
+  vence_at: string
+  pagado_at: string | null
+  pagado_por_nombre: string | null
+  retirado_at: string | null
+  retirado_por_nombre: string | null
+  cancelado_at: string | null
+  cancelado_por_nombre: string | null
+  motivo_cancelacion: string | null
+  entrega_tipo: TipoEntrega
+  entrega_direccion: string | null
+  entrega_referencias: string | null
+  costo_envio: number
+  seguimiento_url: string | null
+  enviado_at: string | null
+  enviado_por_nombre: string | null
+  descuento: number
+  promo_nombre: string | null
+  codigo_promo: string | null
+}
+
+/** GET /api/tienda/ventas */
+export type RespuestaVentasStaff = {
+  ventas: VentaStaff[]
+  conteos: Record<EstadoVenta, number>
+}
+
+/** PATCH /api/tienda/ventas/[id] */
+export type CambioEstadoBody = {
+  estado: Exclude<EstadoVenta, 'pendiente_pago'>
+  motivo?: string | null
+  /** Al pasar a 'en_camino': link de seguimiento del envío (opcional). */
+  seguimiento_url?: string | null
+}
+
+export type ProductoStaff = {
+  id: string
+  slug: string
+  nombre: string
+  descripcion: string | null
+  presentacion: string | null
+  precio: number
+  disponible: boolean
+  max_por_pedido: number
+  orden: number
+  imagen_url: string | null
+  activo: boolean
+  /** Tiene opciones (como la molienda del café). */
+  con_opciones: boolean
+}
+
+/** Promo como la ve el equipo (incluye las de código y las vencidas). */
+export type PromoStaff = Omit<TiendaPromoRow, 'valor'> & { valor: number; producto_nombre: string | null }
+
+/** Body de POST /api/tienda/promos y PATCH /api/tienda/promos/[id] */
+export type PromoBody = {
+  nombre?: string
+  descripcion?: string | null
+  tipo?: TipoPromo
+  valor?: number
+  lleva?: number | null
+  paga?: number | null
+  producto_id?: string | null
+  codigo?: string | null
+  min_unidades?: number
+  desde?: string | null
+  hasta?: string | null
+  activa?: boolean
+  usos_max?: number | null
+}
+
+/** Body de POST /api/tienda/productos */
+export type NuevoProductoBody = {
+  nombre: string
+  descripcion?: string | null
+  presentacion?: string | null
+  precio: number
+  max_por_pedido?: number
+}
+
+/** GET y PATCH /api/tienda/config */
+export type RespuestaConfigStaff = {
+  config: TiendaConfig
+  productos: ProductoStaff[]
+  /** Prefijo de los códigos de esta sucursal (env TIENDA_PREFIJO_CODIGO). */
+  prefijo: string
+  /** Si TIENDA_API_SECRET está cargado (nunca se devuelve el valor). */
+  secreto_configurado: boolean
+  /** Si quien pide puede cambiar los datos de cobro (pago y whatsapp): solo un socio. */
+  puede_editar_cobro: boolean
+}
+
+export type ConfigPatchBody = {
+  config?: Partial<Omit<TiendaConfig, 'pago' | 'retiro' | 'envio'>> & {
+    pago?: Partial<DatosPago>
+    retiro?: Partial<DatosRetiro>
+    envio?: Partial<DatosEnvio>
+  }
+  productos?: Array<{
+    id: string
+    precio?: number
+    disponible?: boolean
+    nombre?: string
+    descripcion?: string | null
+    presentacion?: string | null
+    max_por_pedido?: number
+    activo?: boolean
+  }>
+}

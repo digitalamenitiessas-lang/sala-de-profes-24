@@ -118,6 +118,13 @@ export const DEFAULT_NOTIFICATION_EVENTS: Record<string, NotificationEventConfig
     target_roles: [],
     target_user_ids: [],
   },
+  tienda_venta_nueva: {
+    label: 'Nueva venta web',
+    description: 'Un cliente compró desde la web (pendiente de transferencia).',
+    enabled: true,
+    target_roles: ['socio', 'encargado'],
+    target_user_ids: [],
+  },
 }
 
 export type NotificationEventKey = keyof typeof DEFAULT_NOTIFICATION_EVENTS

@@ -47,6 +47,7 @@ export function TopBar() {
     '/admin/stock/mapeo': 'Mapeo Fudo',
     '/admin/recetas/pending': 'Recetas Pendientes',
     '/admin/fudo': 'Fudo',
+    '/tienda': 'Tienda web',
   }
   const pageTitle = PAGE_TITLES[pathname] ?? ''
 

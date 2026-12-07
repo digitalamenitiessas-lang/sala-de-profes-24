@@ -13,7 +13,7 @@ export type AuditParams = {
   userId: string | null
   userName: string | null
   action: string
-  module: 'stock' | 'barra' | 'cocina' | 'pedidos' | 'avisos' | 'expedientes' | 'vajilla' | 'asistencia' | 'equipo' | 'recetas' | 'proveedores' | 'auth' | 'produccion' | 'configuracion' | 'turnos'
+  module: 'stock' | 'barra' | 'cocina' | 'pedidos' | 'avisos' | 'expedientes' | 'vajilla' | 'asistencia' | 'equipo' | 'recetas' | 'proveedores' | 'auth' | 'produccion' | 'configuracion' | 'turnos' | 'tienda'
   entityType?: string
   entityId?: string
   description: string
