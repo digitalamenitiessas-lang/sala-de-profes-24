@@ -64,8 +64,11 @@ export function WeekGrid({ weekDays, employees, shifts, onEditShift, onDeleteShi
 
   return (
     <div className="space-y-4">
-      {/* Desktop grid */}
-      <div className="-mx-4 overflow-x-auto px-4 scrollbar-none">
+      {/* Grilla: solo en computadora/tablet. En el celular salía ARRIBA de las
+          tarjetas (los turnos dos veces, la pantalla el doble de larga y con una
+          parte que se corre de costado) y en el iPhone la barra de abajo se
+          levantaba en medio del scroll (video de Joaquín, 07/12/2026). */}
+      <div className="-mx-4 hidden overflow-x-auto px-4 scrollbar-none md:block">
         <div className="min-w-[700px]">
           {/* Day headers */}
           <div className="grid grid-cols-[140px_repeat(7,1fr)] gap-1">
@@ -155,7 +158,7 @@ export function WeekGrid({ weekDays, employees, shifts, onEditShift, onDeleteShi
         </div>
       </div>
 
-      {/* Mobile list */}
+      {/* Celular: tarjetas. Tocar un día vacío carga un turno, como en la grilla */}
       <div className="space-y-3 md:hidden">
         {sortedRoles.map(role => {
           const roleEmps = byRole.get(role) ?? []
@@ -191,7 +194,14 @@ export function WeekGrid({ weekDays, employees, shifts, onEditShift, onDeleteShi
                               )}
                             </button>
                           ) : (
-                            <div className="mt-0.5 rounded-md bg-[#faf8f5] py-1 text-[9px] text-[#d1cdc7]">—</div>
+                            <button
+                              type="button"
+                              onClick={() => onCreateForSlot(emp.id, day, emp.role)}
+                              aria-label={`Cargar turno de ${emp.first_name} el ${format(day, 'EEEE d', { locale: es })}`}
+                              className="mt-0.5 w-full rounded-md bg-[#faf8f5] py-1 text-[9px] text-[#d1cdc7] active:bg-[#f3efe9]"
+                            >
+                              —
+                            </button>
                           )}
                         </div>
                       )
