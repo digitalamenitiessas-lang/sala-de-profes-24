@@ -129,3 +129,13 @@ export function linkTelefono(telefono: string): string {
 export function unidades(items: Array<{ cantidad: number }>): number {
   return items.reduce((acc, it) => acc + it.cantidad, 0)
 }
+
+/** "9.500" / "9500" / "9500,50" / "$ 9.500" → 9500 | 9500.5. null si no se entiende. */
+export function parsePesos(v: string): number | null {
+  let t = v.replace(/[$\s]/g, '')
+  if (t === '') return 0
+  if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.')
+  else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '')
+  const n = Number(t)
+  return Number.isFinite(n) && n >= 0 ? n : null
+}

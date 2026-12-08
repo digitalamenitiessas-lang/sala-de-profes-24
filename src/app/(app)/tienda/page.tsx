@@ -14,7 +14,7 @@
 import { useEffect, useRef, useState } from 'react'
 import useSWR from 'swr'
 import { toast } from 'sonner'
-import { Lock, Settings2, ShoppingBag, Tag, X, AlertTriangle, RefreshCw, Search, BarChart3 } from 'lucide-react'
+import { Lock, Settings2, ShoppingBag, Tag, AlertTriangle, RefreshCw, Search, BarChart3, Package, ExternalLink } from 'lucide-react'
 import { playSchoolBell } from '@/lib/sounds'
 import { useProfileContext } from '@/lib/hooks/use-profile'
 import { isManagerOrAbove } from '@/lib/roles'
@@ -23,10 +23,11 @@ import { errorToast, successToast } from '@/lib/toast-helpers'
 import { FadeIn, StaggerList, StaggerItem } from '@/components/ui/motion'
 import { LoadingState } from '@/components/ui/LoadingState'
 import { EmptyState } from '@/components/ui/EmptyState'
-import type { EstadoVenta, RespuestaVentasStaff, VentaStaff } from '@/lib/tienda/tipos'
+import type { EstadoVenta, RespuestaConfigStaff, RespuestaVentasStaff, VentaStaff } from '@/lib/tienda/tipos'
 import { VentaCard, type AccionVenta } from './_components/VentaCard'
 import { AjustesTienda } from './_components/AjustesTienda'
 import { PromosTienda } from './_components/PromosTienda'
+import { ProductosTienda } from './_components/ProductosTienda'
 import { AgotadosTienda } from './_components/AgotadosTienda'
 import { NumerosTienda } from './_components/NumerosTienda'
 import { fmtPesos } from './_components/formato'
@@ -73,6 +74,47 @@ const TABS: { key: EstadoVenta; label: string; ayuda: string; vacio: string }[] 
   },
 ]
 
+type Panel = 'productos' | 'promos' | 'numeros' | 'ajustes'
+
+const PANELES: { key: Panel; label: string; titulo: string; icono: typeof Package }[] = [
+  { key: 'productos', label: 'Productos', titulo: 'Productos: así se ven en la web', icono: Package },
+  { key: 'promos', label: 'Promos', titulo: 'Promos de la tienda web', icono: Tag },
+  { key: 'numeros', label: 'Números', titulo: 'Últimos 7 días', icono: BarChart3 },
+  { key: 'ajustes', label: 'Ajustes', titulo: 'Ajustes de la tienda', icono: Settings2 },
+]
+
+/** Qué ve hoy el cliente en la web: vendiendo, pausada o fuera de horario. */
+function EstadoTiendaWeb({ onAjustes }: { onAjustes: () => void }) {
+  const { data } = useSWR<RespuestaConfigStaff>('/api/tienda/config', apiFetcher, { revalidateOnFocus: false })
+  if (!data?.web) return null
+  const { estado, url, horario } = data.web
+  const ui =
+    estado === 'abierta'
+      ? { punto: 'bg-[#006d5a]', texto: 'La web está vendiendo', sub: horario, bg: 'bg-[#e8f5f1]' }
+      : estado === 'fuera_de_horario'
+        ? { punto: 'bg-[#d4943a]', texto: 'Fuera de horario: la web no toma pedidos ahora', sub: horario, bg: 'bg-[#fdf6ec]' }
+        : { punto: 'bg-[#ea504c]', texto: 'La venta web está pausada', sub: 'Los clientes ven los productos pero no pueden comprar.', bg: 'bg-[#fef2f2]' }
+  return (
+    <div className={`flex items-center gap-3 rounded-2xl px-3 py-2.5 ${ui.bg}`}>
+      <span className={`size-2.5 shrink-0 rounded-full ${ui.punto}`} aria-hidden />
+      <div className="min-w-0 flex-1">
+        <p className="text-xs font-semibold text-[#3d2c24]">{ui.texto}</p>
+        {ui.sub && <p className="text-[11px] text-[#7d6c64]">{ui.sub}</p>}
+      </div>
+      {estado === 'pausada' ? (
+        <button type="button" onClick={onAjustes} className="flex h-10 shrink-0 items-center rounded-xl bg-white px-3 text-xs font-semibold text-[#3d2c24] ring-1 ring-[#ebe6df] active:scale-95">
+          Activar
+        </button>
+      ) : (
+        <a href={url} target="_blank" rel="noreferrer" className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-white px-3 text-xs font-semibold text-[#006d5a] ring-1 ring-[#ebe6df] active:scale-95">
+          <ExternalLink className="size-3.5" aria-hidden />
+          Ver la web
+        </a>
+      )}
+    </div>
+  )
+}
+
 const MENSAJE_OK: Record<AccionVenta, string> = {
   pagado: 'Venta cobrada: pasa a "Para preparar"',
   listo: 'Listo: le avisamos al cliente que pase a retirar',
@@ -84,7 +126,7 @@ const MENSAJE_OK: Record<AccionVenta, string> = {
 export default function TiendaPage() {
   const { profile, loading: cargandoPerfil } = useProfileContext()
   const [tab, setTab] = useState<EstadoVenta>('pendiente_pago')
-  const [panel, setPanel] = useState<'ajustes' | 'promos' | 'numeros' | null>(null)
+  const [panel, setPanel] = useState<Panel | null>(null)
   const [busqueda, setBusqueda] = useState('')
   const ahora = useAhora()
 
@@ -169,55 +211,59 @@ export default function TiendaPage() {
   return (
     <div className="mx-auto max-w-2xl space-y-4 pb-28">
       <FadeIn>
-        <div className="flex items-start gap-3">
-          <div className="min-w-0 flex-1">
-            <h1 className="font-display text-2xl font-bold tracking-tight text-[#3d2c24]">Tienda web</h1>
-            <p className="section-label mt-0.5">Pedidos de la web: café, Box y más</p>
-          </div>
-          {esManager && (
-            <>
-              <button
-                type="button"
-                onClick={() => setPanel((v) => (v === 'numeros' ? null : 'numeros'))}
-                aria-expanded={panel === 'numeros'}
-                aria-controls="tienda-panel"
-                aria-label={panel === 'numeros' ? 'Cerrar los números' : 'Números de la semana'}
-                className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-white text-[#3d2c24] ring-1 ring-[#ebe6df] active:scale-95"
-              >
-                {panel === 'numeros' ? <X className="size-4" aria-hidden /> : <BarChart3 className="size-4" aria-hidden />}
-              </button>
-              <button
-                type="button"
-                onClick={() => setPanel((v) => (v === 'promos' ? null : 'promos'))}
-                aria-expanded={panel === 'promos'}
-                aria-controls="tienda-panel"
-                className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-white px-3 text-xs font-semibold text-[#3d2c24] ring-1 ring-[#ebe6df] active:scale-95"
-              >
-                {panel === 'promos' ? <X className="size-4" aria-hidden /> : <Tag className="size-4" aria-hidden />}
-                {panel === 'promos' ? 'Cerrar' : 'Promos'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setPanel((v) => (v === 'ajustes' ? null : 'ajustes'))}
-                aria-expanded={panel === 'ajustes'}
-                aria-controls="tienda-panel"
-                className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-white px-3 text-xs font-semibold text-[#3d2c24] ring-1 ring-[#ebe6df] active:scale-95"
-              >
-                {panel === 'ajustes' ? <X className="size-4" aria-hidden /> : <Settings2 className="size-4" aria-hidden />}
-                {panel === 'ajustes' ? 'Cerrar' : 'Ajustes'}
-              </button>
-            </>
-          )}
+        <div>
+          <h1 className="font-display text-2xl font-bold tracking-tight text-[#3d2c24]">Tienda web</h1>
+          <p className="section-label mt-0.5">Pedidos de la web: café, Box y más</p>
         </div>
       </FadeIn>
+
+      {esManager && (
+        <>
+          <EstadoTiendaWeb onAjustes={() => setPanel('ajustes')} />
+          <div role="group" aria-label="Gestión de la tienda" className="grid grid-cols-4 gap-2">
+            {PANELES.map((p) => {
+              const activo = panel === p.key
+              const Icono = p.icono
+              return (
+                <button
+                  key={p.key}
+                  type="button"
+                  onClick={() => setPanel((v) => (v === p.key ? null : p.key))}
+                  aria-expanded={activo}
+                  aria-controls="tienda-panel"
+                  className={`flex h-16 flex-col items-center justify-center gap-1 rounded-2xl text-[11px] font-semibold ring-1 active:scale-95 ${
+                    activo ? 'bg-[#3d2c24] text-white ring-[#3d2c24]' : 'bg-white text-[#3d2c24] ring-[#ebe6df]'
+                  }`}
+                >
+                  <Icono className="size-5" aria-hidden />
+                  {p.label}
+                </button>
+              )
+            })}
+          </div>
+        </>
+      )}
 
       {esManager && panel && (
         <FadeIn>
           <section id="tienda-panel" aria-labelledby="tienda-panel-titulo" className="rounded-2xl bg-[#f3efe9] p-3">
-            <h2 id="tienda-panel-titulo" className="mb-3 px-1 text-sm font-bold text-[#3d2c24]">
-              {panel === 'ajustes' ? 'Ajustes de la tienda' : panel === 'promos' ? 'Promos de la tienda web' : 'Últimos 7 días'}
-            </h2>
-            {panel === 'ajustes' ? <AjustesTienda /> : panel === 'promos' ? <PromosTienda /> : <NumerosTienda />}
+            <div className="mb-3 flex items-center justify-between gap-2 px-1">
+              <h2 id="tienda-panel-titulo" className="text-sm font-bold text-[#3d2c24]">
+                {PANELES.find((p) => p.key === panel)?.titulo}
+              </h2>
+              <button type="button" onClick={() => setPanel(null)} className="h-9 rounded-lg px-2 text-xs font-semibold text-[#7d6c64]">
+                Cerrar
+              </button>
+            </div>
+            {panel === 'productos' ? (
+              <ProductosTienda />
+            ) : panel === 'ajustes' ? (
+              <AjustesTienda />
+            ) : panel === 'promos' ? (
+              <PromosTienda />
+            ) : (
+              <NumerosTienda />
+            )}
           </section>
         </FadeIn>
       )}

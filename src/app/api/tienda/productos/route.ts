@@ -8,7 +8,7 @@ import { pesos } from '@/lib/tienda/ventas'
 
 // ---------------------------------------------------------------------------
 // POST /api/tienda/productos — producto nuevo (Box, taza, etc.). Socio o encargado.
-// body { nombre, descripcion?, presentacion?, precio, max_por_pedido? }
+// body { nombre, descripcion?, presentacion?, precio, max_por_pedido?, borrador? }
 // Se crea sin opciones (las opciones como la molienda son del café) y queda
 // "Hay stock" si tiene precio. La foto se sube aparte (/productos/[id]/foto).
 // ---------------------------------------------------------------------------
@@ -19,7 +19,10 @@ export async function POST(request: Request) {
   const auth = await requireRolActivo(ROLES_GESTION)
   if (auth.response) return auth.response
 
-  const v = validarNuevoProducto(await request.json().catch(() => null))
+  const raw: unknown = await request.json().catch(() => null)
+  const v = validarNuevoProducto(raw)
+  // borrador: se crea oculto y se publica desde el editor, ya con foto y descripción.
+  const borrador = Boolean(raw && typeof raw === 'object' && (raw as { borrador?: unknown }).borrador === true)
   if (!v.ok) return NextResponse.json({ error: v.error, campo: v.campo }, { status: 400 })
 
   try {
@@ -34,7 +37,7 @@ export async function POST(request: Request) {
 
     const { data, error } = await admin
       .from('tienda_productos')
-      .insert({ ...v.data, slug, orden, disponible: v.data.precio > 0, opciones: [], activo: true })
+      .insert({ ...v.data, slug, orden, disponible: v.data.precio > 0, opciones: [], activo: !borrador })
       .select('*')
       .single()
     if (error) throw error

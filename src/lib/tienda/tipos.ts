@@ -522,8 +522,22 @@ export type NuevoProductoBody = {
 }
 
 /** GET y PATCH /api/tienda/config */
+/** La tienda como la ve el cliente ahora. */
+export type EstadoWeb = {
+  /** Tienda de la sucursal en la landing. */
+  url: string
+  /** Raíz de la landing (para armar links a un producto). */
+  sitio: string
+  /** Id de la sucursal en la landing. */
+  sucursal: string
+  estado: 'abierta' | 'pausada' | 'fuera_de_horario'
+  /** "Tomamos pedidos …" si hay horario activo. */
+  horario: string | null
+}
+
 export type RespuestaConfigStaff = {
   config: TiendaConfig
+  web: EstadoWeb
   productos: ProductoStaff[]
   /** Prefijo de los códigos de esta sucursal (env TIENDA_PREFIJO_CODIGO). */
   prefijo: string

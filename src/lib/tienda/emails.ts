@@ -1,5 +1,6 @@
 import { Resend } from 'resend'
-import { leerConfig, prefijoCodigo } from './config'
+import { leerConfig } from './config'
+import { SITIO_WEB as SITIO, sucursalLanding } from './web'
 import type { TiendaDb } from './db'
 import { detalleError } from './respuestas'
 import { cargarVenta, nombreDePila, pesos, type VentaConItems } from './ventas'
@@ -13,19 +14,10 @@ import type { TiendaConfig } from './tipos'
 
 export type EventoCliente = 'creada' | 'pagado' | 'listo' | 'en_camino' | 'cancelado'
 
-const SITIO = (process.env.TIENDA_LANDING_URL ?? 'https://laviejaescuelabar.com.ar').replace(/\/$/, '')
-
 function remitente(): string {
   const base = process.env.EMAIL_FROM ?? 'info@laviejaescuelabar.com.ar'
   const direccion = base.match(/<([^>]+)>/)?.[1] ?? base.trim()
   return `La Vieja Escuela <${direccion}>`
-}
-
-/** Id de la sucursal en la landing según el prefijo de los códigos. */
-function sucursalLanding(): string {
-  const env = process.env.TIENDA_SUCURSAL_LANDING?.trim()
-  if (env) return env
-  return prefijoCodigo() === 'WEB-24' ? '24-de-septiembre' : 'santa-fe'
 }
 
 function linkTicket(codigo: string, token?: string): string {

@@ -17,6 +17,7 @@ import {
   SETTINGS_KEY,
   validarPatchProductos,
 } from '@/lib/tienda/config'
+import { estadoWeb } from '@/lib/tienda/web'
 import { faltaMigracion, MENSAJE_FALTA_MIGRACION, tiendaAdmin, type TiendaDb } from '@/lib/tienda/db'
 import { detalleError } from '@/lib/tienda/respuestas'
 import type { RespuestaConfigStaff } from '@/lib/tienda/tipos'
@@ -39,6 +40,7 @@ async function armarRespuesta(admin: TiendaDb, role: string): Promise<RespuestaC
   const [config, productos] = await Promise.all([leerConfig(admin), leerProductos(admin)])
   return {
     config,
+    web: estadoWeb(config),
     productos: productos.map(aProductoStaff),
     prefijo: prefijoCodigo(),
     secreto_configurado: tiendaSecretoConfigurado(),
