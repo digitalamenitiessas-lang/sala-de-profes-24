@@ -14,7 +14,7 @@
 import { useEffect, useRef, useState } from 'react'
 import useSWR from 'swr'
 import { toast } from 'sonner'
-import { Lock, Settings2, ShoppingBag, Tag, X, AlertTriangle, RefreshCw, Search } from 'lucide-react'
+import { Lock, Settings2, ShoppingBag, Tag, X, AlertTriangle, RefreshCw, Search, BarChart3 } from 'lucide-react'
 import { playSchoolBell } from '@/lib/sounds'
 import { useProfileContext } from '@/lib/hooks/use-profile'
 import { isManagerOrAbove } from '@/lib/roles'
@@ -27,6 +27,8 @@ import type { EstadoVenta, RespuestaVentasStaff, VentaStaff } from '@/lib/tienda
 import { VentaCard, type AccionVenta } from './_components/VentaCard'
 import { AjustesTienda } from './_components/AjustesTienda'
 import { PromosTienda } from './_components/PromosTienda'
+import { AgotadosTienda } from './_components/AgotadosTienda'
+import { NumerosTienda } from './_components/NumerosTienda'
 import { fmtPesos } from './_components/formato'
 import { useAhora } from './_components/use-ahora'
 
@@ -41,9 +43,15 @@ const TABS: { key: EstadoVenta; label: string; ayuda: string; vacio: string }[] 
   },
   {
     key: 'pagado',
-    label: 'Para entregar',
-    ayuda: 'Ya pagadas. Retiro: cuando el cliente pase, pedile el código y marcala entregada. Envío: copiá los datos, pedí el Uber Envíos y tocá "Salió el envío".',
-    vacio: 'No hay pedidos esperando para entregar.',
+    label: 'Para preparar',
+    ayuda: 'Ya pagadas. Retiro: armalo y tocá "Está listo" (le avisamos al cliente). Envío: copiá los datos, pedí el Uber Envíos y tocá "Salió el envío".',
+    vacio: 'No hay pedidos para preparar.',
+  },
+  {
+    key: 'listo',
+    label: 'Listos',
+    ayuda: 'Armados, esperando que el cliente pase. Pedile el código y marcalo entregado.',
+    vacio: 'No hay pedidos esperando que los retiren.',
   },
   {
     key: 'en_camino',
@@ -66,7 +74,8 @@ const TABS: { key: EstadoVenta; label: string; ayuda: string; vacio: string }[] 
 ]
 
 const MENSAJE_OK: Record<AccionVenta, string> = {
-  pagado: 'Venta cobrada: pasa a "Para entregar"',
+  pagado: 'Venta cobrada: pasa a "Para preparar"',
+  listo: 'Listo: le avisamos al cliente que pase a retirar',
   en_camino: 'Envío en camino: el cliente lo ve en su ticket',
   retirado: 'Venta entregada',
   cancelado: 'Venta cancelada',
@@ -75,7 +84,7 @@ const MENSAJE_OK: Record<AccionVenta, string> = {
 export default function TiendaPage() {
   const { profile, loading: cargandoPerfil } = useProfileContext()
   const [tab, setTab] = useState<EstadoVenta>('pendiente_pago')
-  const [panel, setPanel] = useState<'ajustes' | 'promos' | null>(null)
+  const [panel, setPanel] = useState<'ajustes' | 'promos' | 'numeros' | null>(null)
   const [busqueda, setBusqueda] = useState('')
   const ahora = useAhora()
 
@@ -169,6 +178,16 @@ export default function TiendaPage() {
             <>
               <button
                 type="button"
+                onClick={() => setPanel((v) => (v === 'numeros' ? null : 'numeros'))}
+                aria-expanded={panel === 'numeros'}
+                aria-controls="tienda-panel"
+                aria-label={panel === 'numeros' ? 'Cerrar los números' : 'Números de la semana'}
+                className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-white text-[#3d2c24] ring-1 ring-[#ebe6df] active:scale-95"
+              >
+                {panel === 'numeros' ? <X className="size-4" aria-hidden /> : <BarChart3 className="size-4" aria-hidden />}
+              </button>
+              <button
+                type="button"
                 onClick={() => setPanel((v) => (v === 'promos' ? null : 'promos'))}
                 aria-expanded={panel === 'promos'}
                 aria-controls="tienda-panel"
@@ -196,9 +215,9 @@ export default function TiendaPage() {
         <FadeIn>
           <section id="tienda-panel" aria-labelledby="tienda-panel-titulo" className="rounded-2xl bg-[#f3efe9] p-3">
             <h2 id="tienda-panel-titulo" className="mb-3 px-1 text-sm font-bold text-[#3d2c24]">
-              {panel === 'ajustes' ? 'Ajustes de la tienda' : 'Promos de la tienda web'}
+              {panel === 'ajustes' ? 'Ajustes de la tienda' : panel === 'promos' ? 'Promos de la tienda web' : 'Últimos 7 días'}
             </h2>
-            {panel === 'ajustes' ? <AjustesTienda /> : <PromosTienda />}
+            {panel === 'ajustes' ? <AjustesTienda /> : panel === 'promos' ? <PromosTienda /> : <NumerosTienda />}
           </section>
         </FadeIn>
       )}
@@ -209,7 +228,7 @@ export default function TiendaPage() {
           {[
             { label: 'Pedidos hoy', valor: String(hoy.pedidos) },
             { label: 'Cobrado hoy', valor: fmtPesos(hoy.cobrado), extra: hoy.cobrado_mp > 0 ? `${fmtPesos(hoy.cobrado_mp)} por MP` : null },
-            { label: 'Por preparar', valor: String((conteos.pagado ?? 0) + (conteos.en_camino ?? 0)) },
+            { label: 'Por preparar', valor: String(conteos.pagado ?? 0), extra: (conteos.listo ?? 0) > 0 ? `${conteos.listo} esperando retiro` : null },
           ].map((c) => (
             <div key={c.label} className="rounded-2xl bg-white px-3 py-2.5 ring-1 ring-[#ebe6df]">
               <p className="text-[10px] font-semibold uppercase tracking-wider text-[#a39e97]">{c.label}</p>
@@ -219,6 +238,8 @@ export default function TiendaPage() {
           ))}
         </div>
       )}
+
+      <AgotadosTienda />
 
       {/* Pestañas */}
       <div role="tablist" aria-label="Estado de las ventas" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">

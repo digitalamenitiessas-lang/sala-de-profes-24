@@ -4,6 +4,7 @@ import type {
   DatosEnvio,
   DatosPago,
   DatosRetiro,
+  HorarioVenta,
   Opcion,
   NuevoProductoBody,
   Producto,
@@ -30,9 +31,110 @@ export const CONFIG_DEFAULT: TiendaConfig = {
   mensaje: null,
   pago: { alias: null, cbu: null, titular: null, banco: null, cuit: null },
   whatsapp: null,
-  retiro: { direccion: null, horario: null, indicaciones: null },
-  envio: { habilitado: false, costo: 0, zona: null, indicaciones: null },
+  retiro: { direccion: null, horario: null, indicaciones: null, franjas: [], dias_franja: 1 },
+  envio: { habilitado: false, costo: 0, zona: null, indicaciones: null, modo: 'fijo', costo_km: 0, radio_km: 0 },
   vencimiento_horas: 48,
+  horario: { activo: false, dias: [0, 1, 2, 3, 4, 5, 6], desde: '09:00', hasta: '21:00' },
+}
+
+/** Tope de pesos por km y de radio de envío. */
+export const COSTO_KM_MAX = 50_000
+export const RADIO_KM_MAX = 60
+export const DIAS_FRANJA_MAX = 7
+const HORA_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/
+
+function numeroEn(v: unknown, min: number, max: number, def: number): number {
+  return typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max ? v : def
+}
+
+function franjasDe(v: unknown): string[] {
+  if (!Array.isArray(v)) return []
+  const out: string[] = []
+  for (const x of v) {
+    const t = texto(x, 60)
+    if (t && !out.includes(t)) out.push(t)
+    if (out.length >= 8) break
+  }
+  return out
+}
+
+function diasDe(v: unknown): number[] {
+  if (!Array.isArray(v)) return [...CONFIG_DEFAULT.horario.dias]
+  return [...new Set(v.filter((d): d is number => Number.isInteger(d) && d >= 0 && d <= 6))].sort()
+}
+
+function horarioDe(v: unknown): HorarioVenta {
+  const h = esObjeto(v) ? v : {}
+  return {
+    activo: h.activo === true,
+    dias: diasDe(h.dias),
+    desde: typeof h.desde === 'string' && HORA_REGEX.test(h.desde) ? h.desde : CONFIG_DEFAULT.horario.desde,
+    hasta: typeof h.hasta === 'string' && HORA_REGEX.test(h.hasta) ? h.hasta : CONFIG_DEFAULT.horario.hasta,
+  }
+}
+
+const DIAS_NOMBRE = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
+
+/** Día de la semana (0 = domingo) y minutos del día en hora argentina. */
+export function ahoraArgentina(d = new Date()): { dia: number; minutos: number; fecha: string } {
+  const ar = new Date(d.getTime() - 3 * 3600_000)
+  return {
+    dia: ar.getUTCDay(),
+    minutos: ar.getUTCHours() * 60 + ar.getUTCMinutes(),
+    fecha: ar.toISOString().slice(0, 10),
+  }
+}
+
+function aMinutos(h: string): number {
+  const [hh, mm] = h.split(':').map(Number)
+  return hh * 60 + mm
+}
+
+/**
+ * true si ahora la web toma pedidos según el horario. Sin horario activo, siempre.
+ * Si `hasta` es menor que `desde`, el horario cruza la medianoche.
+ */
+export function dentroDeHorario(h: HorarioVenta, d = new Date()): boolean {
+  if (!h.activo) return true
+  const { dia, minutos } = ahoraArgentina(d)
+  const desde = aMinutos(h.desde)
+  const hasta = aMinutos(h.hasta)
+  if (desde === hasta) return h.dias.includes(dia)
+  if (desde < hasta) return h.dias.includes(dia) && minutos >= desde && minutos < hasta
+  // Cruza la medianoche: la parte de después de las 0 corresponde al día anterior.
+  if (minutos >= desde) return h.dias.includes(dia)
+  if (minutos < hasta) return h.dias.includes((dia + 6) % 7)
+  return false
+}
+
+const DIAS_CORTO = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
+
+export type DiaRetiro = { dia: string; etiqueta: string }
+
+/** Días que se pueden elegir para retirar: hoy y los `dias_franja` siguientes. */
+export function diasDeRetiro(retiro: TiendaConfig['retiro'], d = new Date()): DiaRetiro[] {
+  if (retiro.franjas.length === 0) return []
+  const out: DiaRetiro[] = []
+  for (let i = 0; i <= retiro.dias_franja; i++) {
+    const f = new Date(d.getTime() - 3 * 3600_000 + i * 86_400_000)
+    const dia = f.toISOString().slice(0, 10)
+    const fecha = `${DIAS_CORTO[f.getUTCDay()]} ${f.getUTCDate()}/${f.getUTCMonth() + 1}`
+    out.push({ dia, etiqueta: i === 0 ? `Hoy (${fecha})` : i === 1 ? `Mañana (${fecha})` : fecha })
+  }
+  return out
+}
+
+/** "Mié 10/12 · Tarde (16 a 20)" o null si el día o la franja no se ofrecen. */
+export function textoFranja(retiro: TiendaConfig['retiro'], elegida: { dia: string; franja: string }): string | null {
+  if (!retiro.franjas.includes(elegida.franja)) return null
+  const dia = diasDeRetiro(retiro).find((x) => x.dia === elegida.dia)
+  return dia ? `${dia.etiqueta} · ${elegida.franja}` : null
+}
+
+/** "Tomamos pedidos de lunes a viernes de 09:00 a 21:00." */
+export function textoHorario(h: HorarioVenta): string {
+  const dias = h.dias.length === 7 ? 'todos los días' : h.dias.map((d) => DIAS_NOMBRE[d]).join(', ')
+  return `Tomamos pedidos ${dias} de ${h.desde} a ${h.hasta}.`
 }
 
 /** Tope del costo de envío que se puede cargar en Ajustes. */
@@ -94,13 +196,19 @@ export function normalizarConfig(value: unknown): TiendaConfig {
       direccion: texto(retiro.direccion, 200),
       horario: texto(retiro.horario, 200),
       indicaciones: texto(retiro.indicaciones, 300),
+      franjas: franjasDe(retiro.franjas),
+      dias_franja: Math.round(numeroEn(retiro.dias_franja, 0, DIAS_FRANJA_MAX, 1)),
     },
     envio: {
       habilitado: envio.habilitado === true,
       costo: Math.min(Math.round(costo * 100) / 100, COSTO_ENVIO_MAX),
       zona: texto(envio.zona, 200),
       indicaciones: texto(envio.indicaciones, 300),
+      modo: envio.modo === 'distancia' ? 'distancia' : 'fijo',
+      costo_km: numeroEn(envio.costo_km, 0, COSTO_KM_MAX, 0),
+      radio_km: numeroEn(envio.radio_km, 0, RADIO_KM_MAX, 0),
     },
+    horario: horarioDe(v.horario),
     vencimiento_horas:
       typeof horas === 'number' && Number.isInteger(horas) && horas > 0
         ? Math.min(horas, VENCIMIENTO_MAX_HORAS)
@@ -253,6 +361,7 @@ export function aplicarPatchConfig(actual: TiendaConfig, patch: unknown): Ok<Tie
     pago: { ...actual.pago },
     retiro: { ...actual.retiro },
     envio: { ...actual.envio },
+    horario: { ...actual.horario },
   }
 
   if (p.venta_habilitada !== undefined) {
@@ -344,7 +453,7 @@ export function aplicarPatchConfig(actual: TiendaConfig, patch: unknown): Ok<Tie
   if (p.retiro !== undefined) {
     if (!esObjeto(p.retiro)) return { ok: false, error: 'Datos de retiro mal armados.', campo: 'config.retiro' }
     const retiro = p.retiro as Partial<DatosRetiro>
-    const campos: Array<[keyof DatosRetiro, number]> = [
+    const campos: Array<['direccion' | 'horario' | 'indicaciones', number]> = [
       ['direccion', 200],
       ['horario', 200],
       ['indicaciones', 300],
@@ -353,6 +462,22 @@ export function aplicarPatchConfig(actual: TiendaConfig, patch: unknown): Ok<Tie
       const r = textoOpcional(retiro[k], `config.retiro.${k}`, max)
       if (!r.ok) return r
       if (r.cambia) nueva.retiro[k] = r.valor
+    }
+    if (retiro.franjas !== undefined) {
+      if (!Array.isArray(retiro.franjas) || retiro.franjas.some((f) => typeof f !== 'string' || f.trim().length > 60)) {
+        return { ok: false, error: 'Cada franja es un texto de hasta 60 caracteres.', campo: 'config.retiro.franjas' }
+      }
+      if (retiro.franjas.length > 8) {
+        return { ok: false, error: 'Hasta 8 franjas.', campo: 'config.retiro.franjas' }
+      }
+      nueva.retiro.franjas = franjasDe(retiro.franjas)
+    }
+    if (retiro.dias_franja !== undefined) {
+      const d = retiro.dias_franja
+      if (typeof d !== 'number' || !Number.isInteger(d) || d < 0 || d > DIAS_FRANJA_MAX) {
+        return { ok: false, error: `Los días para elegir van de 0 a ${DIAS_FRANJA_MAX}.`, campo: 'config.retiro.dias_franja' }
+      }
+      nueva.retiro.dias_franja = d
     }
   }
 
@@ -381,12 +506,69 @@ export function aplicarPatchConfig(actual: TiendaConfig, patch: unknown): Ok<Tie
       if (!r.ok) return r
       if (r.cambia) nueva.envio[k] = r.valor
     }
+    if (envio.modo !== undefined) {
+      if (envio.modo !== 'fijo' && envio.modo !== 'distancia') {
+        return { ok: false, error: 'El costo es fijo o por distancia.', campo: 'config.envio.modo' }
+      }
+      nueva.envio.modo = envio.modo
+    }
+    if (envio.costo_km !== undefined) {
+      const c = envio.costo_km
+      if (typeof c !== 'number' || !Number.isFinite(c) || c < 0 || c > COSTO_KM_MAX) {
+        return { ok: false, error: 'El costo por km va de $ 0 a $ 50.000.', campo: 'config.envio.costo_km' }
+      }
+      nueva.envio.costo_km = Math.round(c * 100) / 100
+    }
+    if (envio.radio_km !== undefined) {
+      const r = envio.radio_km
+      if (typeof r !== 'number' || !Number.isFinite(r) || r < 0 || r > RADIO_KM_MAX) {
+        return { ok: false, error: `El radio va de 0 a ${RADIO_KM_MAX} km.`, campo: 'config.envio.radio_km' }
+      }
+      nueva.envio.radio_km = Math.round(r * 10) / 10
+    }
+    if (nueva.envio.habilitado && nueva.envio.modo === 'distancia') {
+      if (!nueva.retiro.direccion) {
+        return {
+          ok: false,
+          error: 'Para cobrar por distancia cargá la dirección del local (en Retiro): desde ahí se mide.',
+          campo: 'config.envio.modo',
+        }
+      }
+      if (nueva.envio.radio_km <= 0) {
+        return { ok: false, error: 'Poné hasta cuántos km llegan los envíos.', campo: 'config.envio.radio_km' }
+      }
+    }
     if (nueva.envio.habilitado && !nueva.envio.zona) {
       return {
         ok: false,
         error: 'Contá hasta dónde llegan los envíos antes de activarlos.',
         campo: 'config.envio.zona',
       }
+    }
+  }
+
+  if (p.horario !== undefined) {
+    if (!esObjeto(p.horario)) return { ok: false, error: 'Horario mal armado.', campo: 'config.horario' }
+    const h = p.horario as Partial<HorarioVenta>
+    if (h.activo !== undefined) {
+      if (typeof h.activo !== 'boolean') return { ok: false, error: 'Tiene que ser sí o no.', campo: 'config.horario.activo' }
+      nueva.horario.activo = h.activo
+    }
+    if (h.dias !== undefined) {
+      if (!Array.isArray(h.dias) || h.dias.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) {
+        return { ok: false, error: 'Días mal elegidos.', campo: 'config.horario.dias' }
+      }
+      nueva.horario.dias = diasDe(h.dias)
+    }
+    for (const k of ['desde', 'hasta'] as const) {
+      if (h[k] === undefined) continue
+      if (typeof h[k] !== 'string' || !HORA_REGEX.test(h[k])) {
+        return { ok: false, error: 'La hora va como 09:00.', campo: `config.horario.${k}` }
+      }
+      nueva.horario[k] = h[k]
+    }
+    if (nueva.horario.activo && nueva.horario.dias.length === 0) {
+      return { ok: false, error: 'Elegí al menos un día.', campo: 'config.horario.dias' }
     }
   }
 

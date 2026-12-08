@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 import { logAudit } from '@/lib/audit'
 import { notifyEvent } from '@/lib/push/notify-event'
 import type { TiendaDb } from './db'
+import { avisarCliente } from './emails'
 import { detalleError } from './respuestas'
 import type { TiendaVentaRow } from './tipos'
 import { esUuid } from './validar'
@@ -256,6 +257,7 @@ export async function aplicarPago(admin: TiendaDb, pago: PagoMp): Promise<Result
     body: `${venta.codigo} · ${nombreDePila(venta.cliente_nombre)} · ${pesos(total)} con Mercado Pago${venta.entrega_tipo === 'envio' ? ' · con envío' : ''}. Ya se puede preparar.`,
     url: '/tienda',
   }).catch(() => {})
+  await avisarCliente(admin, venta.id, 'pagado')
   return 'aplicado'
 }
 

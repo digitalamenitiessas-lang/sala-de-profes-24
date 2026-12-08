@@ -1,5 +1,5 @@
 import { protegerRutaPublica } from '@/lib/tienda/auth'
-import { aProductoPublico, leerConfig, leerProductos, promosParaCatalogo } from '@/lib/tienda/config'
+import { aProductoPublico, dentroDeHorario, diasDeRetiro, leerConfig, textoHorario, leerProductos, promosParaCatalogo } from '@/lib/tienda/config'
 import { faltaMigracion, tiendaAdmin } from '@/lib/tienda/db'
 import { mpConfigurado } from '@/lib/tienda/mercadopago'
 import { detalleError, errorInterno, jsonPublico } from '@/lib/tienda/respuestas'
@@ -24,10 +24,12 @@ export async function GET(request: Request) {
     const admin = tiendaAdmin()
     const [config, filas, promos] = await Promise.all([leerConfig(admin), leerProductos(admin), promosParaCatalogo(admin)])
 
+    const abierta = config.venta_habilitada && dentroDeHorario(config.horario)
     const catalogo: Catalogo = {
       version: CONTRATO_VERSION,
-      venta_habilitada: config.venta_habilitada,
-      mensaje: config.mensaje,
+      // Fuera del horario de venta la web se pausa sola y avisa cuándo vuelve.
+      venta_habilitada: abierta,
+      mensaje: config.venta_habilitada && !abierta ? textoHorario(config.horario) : config.mensaje,
       // Los dados de baja no se publican (las ventas viejas los siguen nombrando)
       productos: filas.filter((f) => f.activo !== false).map(aProductoPublico),
       pago: config.pago,
@@ -38,6 +40,7 @@ export async function GET(request: Request) {
       promos: promos.promos,
       acepta_codigos: promos.acepta_codigos,
       pago_online: { mercadopago: mpConfigurado() },
+      dias_retiro: diasDeRetiro(config.retiro),
     }
     return jsonPublico(catalogo)
   } catch (err) {

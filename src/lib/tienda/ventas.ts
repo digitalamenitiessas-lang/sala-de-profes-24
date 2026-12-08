@@ -141,8 +141,19 @@ function numero(v: number | string | undefined | null): number {
   return Number.isFinite(n) ? n : 0
 }
 
+function opcionesDe(v: unknown): Record<string, string> {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return {}
+  const out: Record<string, string> = {}
+  for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+    if (typeof x === 'string') out[k] = x
+  }
+  return out
+}
+
 export function aItemVenta(it: TiendaVentaItemRow): ItemVenta {
   return {
+    producto_id: it.producto_id,
+    opciones: opcionesDe(it.opciones),
     nombre: it.nombre,
     detalle: it.detalle,
     cantidad: it.cantidad,
@@ -180,6 +191,8 @@ export function aVentaPublica({ venta, items }: VentaConItems, config: TiendaCon
     descuento: numero(venta.descuento) > 0 ? { monto: numero(venta.descuento), promo: venta.promo_nombre ?? null } : null,
     pago_online: { mercadopago: mpConfigurado() },
     pago_metodo: venta.pago_metodo ?? null,
+    retiro_franja: venta.retiro_franja ?? null,
+    listo_at: venta.listo_at ?? null,
   }
 }
 
@@ -233,6 +246,10 @@ export function aVentaStaff(
     codigo_promo: venta.codigo_promo ?? null,
     pago_metodo: venta.pago_metodo ?? null,
     mp_payment_id: venta.mp_payment_id ?? null,
+    retiro_franja: venta.retiro_franja ?? null,
+    listo_at: venta.listo_at ?? null,
+    listo_por_nombre: quien(venta.listo_por ?? null),
+    entrega_distancia_km: venta.entrega_distancia_km == null ? null : numero(venta.entrega_distancia_km),
   }
 }
 

@@ -29,6 +29,7 @@ export function BottomNav() {
   const [moreOpen, setMoreOpen] = useState(false)
   const [unreadCount, setUnreadCount] = useState(0)
   const [stockAlertCount, setStockAlertCount] = useState(0)
+  const [tiendaPendientes, setTiendaPendientes] = useState(0)
 
   const nav = getNavItems(profile?.role)
   const more = nav.more
@@ -84,6 +85,22 @@ export function BottomNav() {
     const iv = setInterval(() => { void fetchStockAlerts() }, 60_000)
     return () => { window.clearTimeout(t); clearInterval(iv) }
   }, [profile])
+
+  // Pedidos de la tienda web por atender (para preparar o por cobrar)
+  useEffect(() => {
+    if (!profile || !['socio', 'encargado', 'barista'].includes(profile.role)) return
+    async function fetchTienda() {
+      try {
+        const res = await fetch('/api/tienda/pendientes')
+        if (!res.ok) return
+        const d = (await res.json()) as { total?: number }
+        setTiendaPendientes(d.total ?? 0)
+      } catch { /* silencioso */ }
+    }
+    const t = window.setTimeout(() => { void fetchTienda() }, 800)
+    const iv = setInterval(() => { void fetchTienda() }, 60_000)
+    return () => { window.clearTimeout(t); clearInterval(iv) }
+  }, [profile, pathname])
 
   // Immediately decrement badge when a notification is marked as read
   useEffect(() => {
@@ -190,8 +207,13 @@ export function BottomNav() {
                               <Icon className="size-5" strokeWidth={1.75} />
                             </span>
                             <span className="min-w-0">
-                              <span className="block text-sm font-semibold leading-tight">
+                              <span className="flex items-center gap-1.5 text-sm font-semibold leading-tight">
                                 {child.label}
+                                {child.href === '/tienda' && tiendaPendientes > 0 && (
+                                  <span className="rounded-full bg-[#ea504c] px-1.5 text-[10px] font-bold text-white">
+                                    {tiendaPendientes > 9 ? '9+' : tiendaPendientes}
+                                  </span>
+                                )}
                               </span>
                               {child.description && (
                                 <span
@@ -230,6 +252,7 @@ export function BottomNav() {
             const active = isActive(item.href)
             const showBadge = item.href === '/notificaciones' && unreadCount > 0
             const showStockBadge = item.href === '/stock' && stockAlertCount > 0
+            const showTiendaBadge = item.href === '/tienda' && tiendaPendientes > 0
             return (
               <Link
                 key={item.href}
@@ -257,6 +280,11 @@ export function BottomNav() {
                   {showBadge && (
                     <span className="absolute -right-1.5 -top-1 flex size-4.5 items-center justify-center rounded-full bg-[#ea504c] text-[9px] font-bold text-white shadow-sm">
                       {unreadCount > 9 ? '9+' : unreadCount}
+                    </span>
+                  )}
+                  {showTiendaBadge && (
+                    <span className="absolute -right-1.5 -top-1 flex size-4.5 items-center justify-center rounded-full bg-[#ea504c] text-[9px] font-bold text-white shadow-sm">
+                      {tiendaPendientes > 9 ? '9+' : tiendaPendientes}
                     </span>
                   )}
                   {showStockBadge && (
@@ -294,6 +322,14 @@ export function BottomNav() {
                   className="relative size-[22px]"
                   strokeWidth={moreOpen || isMoreActive() ? 2.25 : 1.75}
                 />
+                {tiendaPendientes > 0 && !items.some((i) => i.href === '/tienda') && more && getAllMoreItems(more).some((c) => c.href === '/tienda') && (
+                  <span
+                    aria-label={`${tiendaPendientes} pedidos web por atender`}
+                    className="absolute -right-1.5 -top-1 flex size-4.5 items-center justify-center rounded-full bg-[#ea504c] text-[9px] font-bold text-white shadow-sm"
+                  >
+                    {tiendaPendientes > 9 ? '9+' : tiendaPendientes}
+                  </span>
+                )}
               </div>
               <span>Más</span>
             </button>

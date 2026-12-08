@@ -1,7 +1,9 @@
 import { after } from 'next/server'
 import { notifyEvent } from '@/lib/push/notify-event'
 import { protegerRutaPublica } from '@/lib/tienda/auth'
-import { leerConfig, prefijoCodigo } from '@/lib/tienda/config'
+import { dentroDeHorario, leerConfig, prefijoCodigo, textoFranja, textoHorario } from '@/lib/tienda/config'
+import { avisarCliente } from '@/lib/tienda/emails'
+import { cotizarEnvio } from '@/lib/tienda/geo'
 import { faltaMigracion, tiendaAdmin } from '@/lib/tienda/db'
 import { detalleError, errorInterno, errorPublico, jsonPublico } from '@/lib/tienda/respuestas'
 import { esCodigoError, type CrearVentaRespuesta, type ResultadoCrearVenta } from '@/lib/tienda/tipos'
@@ -36,11 +38,48 @@ export async function POST(request: Request) {
   try {
     const admin = tiendaAdmin()
     const { token, hash } = generarToken()
+    const config = await leerConfig(admin)
+    const pedido = validacion.data
+
+    // Fuera del horario de venta no se toman pedidos (la base no conoce el horario).
+    if (config.venta_habilitada && !dentroDeHorario(config.horario)) {
+      return errorPublico('venta_deshabilitada', `Ahora no estamos tomando pedidos. ${textoHorario(config.horario)}`)
+    }
+
+    // Lo que viaja a la base: la franja como texto y, con envío por distancia,
+    // el costo calculado acá (nunca uno que mande el cliente).
+    const pVenta: Record<string, unknown> = { ...pedido }
+    delete pVenta.retiro_franja
+    if (pedido.entrega?.tipo !== 'envio' && config.retiro.franjas.length > 0) {
+      if (!pedido.retiro_franja) return errorPublico('datos_invalidos', 'Elegí cuándo pasás a retirar.', { campo: 'retiro_franja' })
+      const texto = textoFranja(config.retiro, pedido.retiro_franja)
+      if (!texto) {
+        return errorPublico('datos_invalidos', 'Ese horario de retiro ya no está disponible. Elegí otro.', {
+          campo: 'retiro_franja',
+        })
+      }
+      pVenta.retiro_franja = texto
+    }
+    if (pedido.entrega?.tipo === 'envio' && config.envio.habilitado && config.envio.modo === 'distancia') {
+      const cot = await cotizarEnvio(config.envio, config.retiro.direccion, pedido.entrega.direccion ?? '').catch(
+        (e: unknown) => {
+          console.error('[tienda] cotizar envío:', detalleError(e))
+          return null
+        },
+      )
+      if (!cot) {
+        return errorPublico('datos_invalidos', 'No pudimos calcular el envío ahora. Probá de nuevo en un rato.', {
+          campo: 'entrega.direccion',
+        })
+      }
+      if (!cot.ok) return errorPublico('datos_invalidos', cot.error, { campo: 'entrega.direccion' })
+      pVenta.entrega = { ...pedido.entrega, costo_calculado: cot.costo, distancia_km: cot.distancia_km }
+    }
 
     // tienda_crear_venta_v2 (20261208_tienda_productos_promos.sql) suma el envío
     // y aplica la mejor promo (o el código del cliente), todo con precios de esta base.
     const { data, error } = await admin.rpc('tienda_crear_venta_v2', {
-      p_venta: validacion.data,
+      p_venta: pVenta,
       p_prefijo: prefijoCodigo(),
       p_token_hash: hash,
     })
@@ -56,7 +95,7 @@ export async function POST(request: Request) {
       return errorPublico(r.codigo, r.error, { campo: r.campo })
     }
 
-    const [cargada, config] = await Promise.all([cargarVenta(admin, { id: r.venta_id }), leerConfig(admin)])
+    const cargada = await cargarVenta(admin, { id: r.venta_id })
     if (!cargada || cargada.items.length === 0) throw new Error(`venta ${r.codigo} creada pero no se pudo leer`)
 
     const respuesta: CrearVentaRespuesta = { venta: aVentaPublica(cargada, config), token }
@@ -71,6 +110,7 @@ export async function POST(request: Request) {
           url: '/tienda',
         }).catch(() => {}),
       )
+      after(() => avisarCliente(admin, r.venta_id, 'creada', { token }).catch(() => {}))
     }
 
     return jsonPublico(respuesta, r.repetida ? 200 : 201)

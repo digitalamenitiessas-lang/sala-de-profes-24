@@ -18,7 +18,7 @@ export const CONTRATO_VERSION = 1
 
 // 'en_camino' solo existe en ventas con envío (migración 20261207_tienda_envios.sql).
 // 'retirado' significa entregado: lo retiró en el local o le llegó el envío.
-export const ESTADOS_VENTA = ['pendiente_pago', 'pagado', 'en_camino', 'retirado', 'cancelado'] as const
+export const ESTADOS_VENTA = ['pendiente_pago', 'pagado', 'listo', 'en_camino', 'retirado', 'cancelado'] as const
 export type EstadoVenta = (typeof ESTADOS_VENTA)[number]
 
 export function esEstadoVenta(v: unknown): v is EstadoVenta {
@@ -87,6 +87,10 @@ export type DatosRetiro = {
   direccion: string | null
   horario: string | null
   indicaciones: string | null
+  /** Franjas para elegir cuándo retirar ("Mañana (9 a 13)"). Vacío = no se pregunta. */
+  franjas: string[]
+  /** Hasta cuántos días adelante se puede elegir (0 = solo hoy). */
+  dias_franja: number
 }
 
 /** Envío a domicilio (Uber Envíos u otro). Si no está habilitado, solo retiro. */
@@ -97,7 +101,25 @@ export type DatosEnvio = {
   /** Hasta dónde llegan, en palabras: "San Miguel de Tucumán y Yerba Buena". */
   zona: string | null
   indicaciones: string | null
+  /** 'fijo': siempre `costo`. 'distancia': `costo` + `costo_km` por km, hasta `radio_km`. */
+  modo: 'fijo' | 'distancia'
+  costo_km: number
+  radio_km: number
 }
+
+/** Horario en que la web toma pedidos (hora argentina). Fuera de horario la venta se pausa sola. */
+export type HorarioVenta = {
+  activo: boolean
+  /** 0 = domingo … 6 = sábado */
+  dias: number[]
+  desde: string // "09:00"
+  hasta: string // "21:00"
+}
+
+/** Cotización de envío por distancia. */
+export type CotizacionEnvio =
+  | { ok: true; costo: number; distancia_km: number }
+  | { ok: false; motivo: 'no_encontrada' | 'fuera_de_zona' | 'sin_origen'; error: string }
 
 export type TipoEntrega = 'retiro' | 'envio'
 
@@ -121,6 +143,8 @@ export type Catalogo = {
   acepta_codigos: boolean
   /** Medios de pago online de la sucursal (además de la transferencia). */
   pago_online: { mercadopago: boolean }
+  /** Días que se pueden elegir para retirar (vacío si la sucursal no ofrece franjas). */
+  dias_retiro: Array<{ dia: string; etiqueta: string }>
 }
 
 /* ------------------------------------------------------------------ */
@@ -128,6 +152,10 @@ export type Catalogo = {
 /* ------------------------------------------------------------------ */
 
 export type ItemVenta = {
+  /** Para "Repetir pedido" (el id del producto es público, está en el catálogo). */
+  producto_id: string | null
+  /** { [opcion.id]: valor.id } tal como se eligió. */
+  opciones: Record<string, string>
   nombre: string
   /** Opciones elegidas en texto: "Molido para espresso" */
   detalle: string | null
@@ -166,6 +194,10 @@ export type VentaPublica = {
   pago_online: { mercadopago: boolean }
   /** Cómo se pagó (null mientras está pendiente). */
   pago_metodo: PagoMetodo | null
+  /** Cuándo dijo que pasa a retirar ("Mié 10/12 · Tarde (16 a 20)"). */
+  retiro_franja: string | null
+  /** Cuándo quedó listo para retirar. */
+  listo_at: string | null
 }
 
 export type PagoMetodo = 'transferencia' | 'mercadopago'
@@ -207,6 +239,8 @@ export type CrearVentaBody = {
   entrega?: Entrega
   /** Código de descuento que escribió el cliente (opcional). */
   codigo_promo?: string | null
+  /** Cuándo pasa a retirar (si la sucursal ofrece franjas). */
+  retiro_franja?: { dia: string; franja: string }
 }
 
 /** Respuesta 201 (o 200 si es una repetición idempotente) */
@@ -272,6 +306,7 @@ export type TiendaConfig = {
   retiro: DatosRetiro
   envio: DatosEnvio
   vencimiento_horas: number
+  horario: HorarioVenta
 }
 
 /* ------------------------------------------------------------------ */
@@ -358,6 +393,11 @@ export type TiendaVentaRow = {
   pago_metodo?: PagoMetodo | null
   mp_preference_id?: string | null
   mp_payment_id?: string | null
+  // 20261210_tienda_listo_franjas_envio.sql
+  listo_at?: string | null
+  listo_por?: string | null
+  retiro_franja?: string | null
+  entrega_distancia_km?: Numerico | null
 }
 
 export type TiendaVentaItemRow = {
@@ -414,6 +454,10 @@ export type VentaStaff = {
   codigo_promo: string | null
   pago_metodo: PagoMetodo | null
   mp_payment_id: string | null
+  retiro_franja: string | null
+  listo_at: string | null
+  listo_por_nombre: string | null
+  entrega_distancia_km: number | null
 }
 
 /** GET /api/tienda/ventas */
@@ -492,7 +536,8 @@ export type RespuestaConfigStaff = {
 }
 
 export type ConfigPatchBody = {
-  config?: Partial<Omit<TiendaConfig, 'pago' | 'retiro' | 'envio'>> & {
+  config?: Partial<Omit<TiendaConfig, 'pago' | 'retiro' | 'envio' | 'horario'>> & {
+    horario?: Partial<HorarioVenta>
     pago?: Partial<DatosPago>
     retiro?: Partial<DatosRetiro>
     envio?: Partial<DatosEnvio>

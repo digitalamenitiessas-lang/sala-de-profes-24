@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import {
   Check, Clock, Loader2, MessageCircle, Package, Phone, StickyNote, X, Ban, AlertTriangle,
-  Bike, Copy, MapPin, ExternalLink,
+  Bike, Copy, MapPin, ExternalLink, BellRing, Printer, CalendarClock,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
@@ -17,7 +17,7 @@ import {
 // Confirmación inline en dos pasos (como en /pedidos/cuentas).
 // ---------------------------------------------------------------------------
 
-export type AccionVenta = 'pagado' | 'en_camino' | 'retirado' | 'cancelado'
+export type AccionVenta = 'pagado' | 'listo' | 'en_camino' | 'retirado' | 'cancelado'
 
 type Props = {
   venta: VentaStaff
@@ -51,7 +51,7 @@ export function VentaCard({ venta, esManager, ahora, onAccion }: Props) {
   const pendiente = venta.estado === 'pendiente_pago'
   const vencePronto = pendiente && venceMs < SEIS_HORAS
   const motivoObligatorio =
-    confirmando === 'cancelado' && (venta.estado === 'pagado' || venta.estado === 'en_camino')
+    confirmando === 'cancelado' && (venta.estado === 'pagado' || venta.estado === 'listo' || venta.estado === 'en_camino')
   // Cancelada sola por vencimiento: si el cliente había transferido a tiempo y el
   // comprobante se vio tarde, un encargado o un socio todavía la puede cobrar.
   const vencida = venta.estado === 'cancelado' && venta.motivo_cancelacion === 'vencido'
@@ -91,14 +91,15 @@ export function VentaCard({ venta, esManager, ahora, onAccion }: Props) {
 
   const pregunta: Record<AccionVenta, string> = {
     pagado: vencida
-      ? `Este pedido venció el ${fmtFechaHora(venta.vence_at)}. ¿Llegó el comprobante por el monto exacto (${fmtPesos(venta.total)})? Vuelve a "Para entregar" y el cliente lo ve pagado en su ticket.`
+      ? `Este pedido venció el ${fmtFechaHora(venta.vence_at)}. ¿Llegó el comprobante por el monto exacto (${fmtPesos(venta.total)})? Vuelve a "Para preparar" y el cliente lo ve pagado en su ticket.`
       : `¿Llegó el comprobante por el monto exacto (${fmtPesos(venta.total)})?`,
+    listo: `¿Está armado y listo para que ${venta.cliente_nombre} lo retire? Le avisamos por mail${venta.cliente_email ? '' : ' (no dejó mail: mandale el WhatsApp)'} y lo ve en su ticket.`,
     en_camino: `¿Ya salió el envío a ${venta.entrega_direccion ?? 'la dirección del cliente'}? Si Uber te dio un link para seguirlo, pegalo: el cliente lo ve en su ticket.`,
     retirado: conEnvio
       ? `¿Le llegó el pedido a ${venta.cliente_nombre}?`
       : `¿Le entregaste ${bolsas === 1 ? 'el pedido' : `los ${bolsas} productos`} a ${venta.cliente_nombre}? Pedile el código ${venta.codigo}.`,
     cancelado:
-      venta.estado === 'pagado' || venta.estado === 'en_camino'
+      venta.estado === 'pagado' || venta.estado === 'listo' || venta.estado === 'en_camino'
         ? 'Esta venta ya está pagada: si la cancelás, hay que devolver la transferencia. ¿Por qué se cancela?'
         : '¿Cancelamos este pedido? El cliente lo va a ver cancelado en su ticket.',
   }
@@ -193,6 +194,7 @@ export function VentaCard({ venta, esManager, ahora, onAccion }: Props) {
           )}
           <p className="mt-0.5 pl-5 text-[11px] text-[#7d6c64]">
             Cobrado por el envío: {fmtPesos(venta.costo_envio)}
+            {venta.entrega_distancia_km ? ` · ${venta.entrega_distancia_km.toLocaleString('es-AR')} km aprox.` : ''}
           </p>
           {(venta.estado === 'pagado' || venta.estado === 'en_camino') && (
             <div className="mt-2 flex flex-wrap gap-2 pl-5">
@@ -231,6 +233,13 @@ export function VentaCard({ venta, esManager, ahora, onAccion }: Props) {
         </div>
       )}
 
+      {!conEnvio && venta.retiro_franja && (
+        <p className="mx-4 mt-2 flex items-start gap-1.5 rounded-xl bg-[#f3edfb] px-3 py-2 text-xs font-semibold text-[#3d2c24]">
+          <CalendarClock className="mt-0.5 size-3.5 shrink-0 text-[#7a4fb0]" aria-hidden />
+          <span className="min-w-0 break-words">Pasa a retirar: {venta.retiro_franja}</span>
+        </p>
+      )}
+
       {venta.nota && (
         <p className="mx-4 mt-2 flex items-start gap-1.5 rounded-xl bg-[#fdf6ec] px-3 py-2 text-xs text-[#3d2c24]">
           <StickyNote className="mt-0.5 size-3.5 shrink-0 text-[#d4943a]" aria-hidden />
@@ -256,6 +265,11 @@ export function VentaCard({ venta, esManager, ahora, onAccion }: Props) {
         {venta.pagado_at && (
           <p className="text-[#a39e97]">
             Cobrado {fmtFechaHora(venta.pagado_at)}{venta.pago_metodo === 'mercadopago' ? ` con Mercado Pago${venta.mp_payment_id ? ` (operación ${venta.mp_payment_id})` : ''}` : venta.pagado_por_nombre ? ` por ${venta.pagado_por_nombre}` : ''}
+          </p>
+        )}
+        {venta.listo_at && (
+          <p className="text-[#a39e97]">
+            Listo para retirar {fmtFechaHora(venta.listo_at)}{venta.listo_por_nombre ? ` · lo marcó ${venta.listo_por_nombre}` : ''}
           </p>
         )}
         {venta.enviado_at && (
@@ -329,7 +343,9 @@ export function VentaCard({ venta, esManager, ahora, onAccion }: Props) {
                 {enviando ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Check className="size-3.5" aria-hidden />}
                 {confirmando === 'pagado'
                   ? 'Sí, llegó'
-                  : confirmando === 'en_camino'
+                  : confirmando === 'listo'
+                    ? 'Sí, está listo'
+                    : confirmando === 'en_camino'
                     ? 'Sí, salió'
                     : confirmando === 'retirado'
                       ? 'Sí, entregado'
@@ -363,8 +379,18 @@ export function VentaCard({ venta, esManager, ahora, onAccion }: Props) {
               Lo cobra un encargado o un socio cuando llegue el comprobante.
             </p>
           )
-        ) : venta.estado === 'pagado' || venta.estado === 'en_camino' ? (
+        ) : venta.estado === 'pagado' || venta.estado === 'listo' || venta.estado === 'en_camino' ? (
           <div className="flex items-center gap-2">
+            {!conEnvio && venta.estado === 'pagado' ? (
+              <button
+                type="button"
+                onClick={() => abrir('listo')}
+                className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#7a4fb0] text-xs font-semibold text-white active:scale-95"
+              >
+                <BellRing className="size-3.5" aria-hidden />
+                Está listo
+              </button>
+            ) : null}
             {conEnvio && venta.estado === 'pagado' ? (
               <button
                 type="button"
@@ -384,6 +410,15 @@ export function VentaCard({ venta, esManager, ahora, onAccion }: Props) {
                 {venta.estado === 'en_camino' ? 'Llegó' : 'Entregado'}
               </button>
             )}
+            <a
+              href={`/tienda/etiqueta/${venta.id}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`Imprimir la etiqueta de ${venta.codigo}`}
+              className="flex size-11 shrink-0 items-center justify-center rounded-xl text-[#7d6c64] ring-1 ring-[#ebe6df] active:scale-95"
+            >
+              <Printer className="size-4" aria-hidden />
+            </a>
             {esManager && (
               <button
                 type="button"

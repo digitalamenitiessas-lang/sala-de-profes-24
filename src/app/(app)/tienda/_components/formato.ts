@@ -23,7 +23,8 @@ export function fmtRelativo(iso: string, ahora: number): string {
 
 export const ESTADO_UI: Record<EstadoVenta, { label: string; color: string; bg: string }> = {
   pendiente_pago: { label: 'Por cobrar', color: '#d4943a', bg: '#fdf6ec' },
-  pagado: { label: 'Pagado · para entregar', color: '#006d5a', bg: '#e8f5f1' },
+  pagado: { label: 'Pagado · para preparar', color: '#006d5a', bg: '#e8f5f1' },
+  listo: { label: 'Listo para retirar', color: '#7a4fb0', bg: '#f3edfb' },
   en_camino: { label: 'En camino', color: '#2f6fb0', bg: '#eaf2fb' },
   retirado: { label: 'Entregado', color: '#a39e97', bg: '#f3efe9' },
   cancelado: { label: 'Cancelado', color: '#ea504c', bg: '#fef2f2' },
@@ -71,7 +72,12 @@ export function mensajeCliente(v: {
     case 'pagado':
       return v.entrega_tipo === 'envio'
         ? { texto: `${hola} Ya recibimos el pago. Te avisamos cuando salga el envío.`, accion: 'Avisar que se pagó' }
-        : { texto: `${hola} ¡Ya está listo para retirar! Pasá cuando quieras con el código ${v.codigo}.`, accion: 'Avisar que está listo' }
+        : { texto: `${hola} Ya recibimos el pago. Te avisamos cuando esté listo para retirar.`, accion: 'Avisar que se pagó' }
+    case 'listo':
+      return {
+        texto: `${hola} ¡Ya está listo para retirar! Pasá cuando quieras con el código ${v.codigo}.`,
+        accion: 'Avisar que está listo',
+      }
     case 'en_camino':
       return {
         texto: `${hola} ¡Ya salió para tu casa!${v.seguimiento_url ? ` Lo podés seguir acá: ${v.seguimiento_url}` : ''}`,

@@ -12,7 +12,7 @@ import {
 import { aVentaStaff, cargarItems, COLUMNAS_VENTA, nombresDePerfiles, vencerPendientes } from '@/lib/tienda/ventas'
 
 // ---------------------------------------------------------------------------
-// GET /api/tienda/ventas?estado=pendiente_pago|pagado|retirado|cancelado
+// GET /api/tienda/ventas?estado=pendiente_pago|pagado|listo|en_camino|retirado|cancelado
 // ---------------------------------------------------------------------------
 // Ventas de la tienda web para la pantalla /tienda. Socio, encargado y
 // barista. Incluye teléfono y email del cliente (es para el equipo), los
@@ -68,7 +68,7 @@ export async function GET(request: Request) {
       cargarItems(admin, filas.map((f) => f.id)),
       nombresDePerfiles(
         admin,
-        filas.flatMap((f) => [f.pagado_por, f.retirado_por, f.cancelado_por, f.enviado_por ?? null]),
+        filas.flatMap((f) => [f.pagado_por, f.retirado_por, f.cancelado_por, f.enviado_por ?? null, f.listo_por ?? null]),
       ),
     ])
 

@@ -293,6 +293,15 @@ function Formulario({ datos, onGuardado }: { datos: RespuestaConfigStaff; onGuar
   const [envioCosto, setEnvioCosto] = useState(c.envio.costo > 0 ? String(c.envio.costo) : '')
   const [envioZona, setEnvioZona] = useState(c.envio.zona ?? '')
   const [envioIndicaciones, setEnvioIndicaciones] = useState(c.envio.indicaciones ?? '')
+  const [envioModo, setEnvioModo] = useState<'fijo' | 'distancia'>(c.envio.modo)
+  const [envioCostoKm, setEnvioCostoKm] = useState(c.envio.costo_km > 0 ? String(c.envio.costo_km) : '')
+  const [envioRadio, setEnvioRadio] = useState(c.envio.radio_km > 0 ? String(c.envio.radio_km) : '')
+  const [franjas, setFranjas] = useState(c.retiro.franjas.join('\n'))
+  const [diasFranja, setDiasFranja] = useState(String(c.retiro.dias_franja))
+  const [horarioActivo, setHorarioActivo] = useState(c.horario.activo)
+  const [horarioDias, setHorarioDias] = useState<number[]>(c.horario.dias)
+  const [horarioDesde, setHorarioDesde] = useState(c.horario.desde)
+  const [horarioHasta, setHorarioHasta] = useState(c.horario.hasta)
   const [productos, setProductos] = useState<ProductoForm[]>(() => datos.productos.map(aForm))
   const [guardando, setGuardando] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -326,6 +335,16 @@ function Formulario({ datos, onGuardado }: { datos: RespuestaConfigStaff; onGuar
       setError('Revisá el costo del envío: solo números (por ejemplo 3500).')
       return
     }
+    const costoKm = envioCostoKm.trim() === '' ? 0 : parsePesos(envioCostoKm)
+    if (costoKm === null) {
+      setError('Revisá el costo por km: solo números (por ejemplo 600).')
+      return
+    }
+    const radio = envioRadio.trim() === '' ? 0 : Number(envioRadio.replace(',', '.'))
+    if (!Number.isFinite(radio)) {
+      setError('Revisá hasta cuántos km llegan los envíos.')
+      return
+    }
     const body: ConfigPatchBody = {
       config: {
         venta_habilitada: ventaHabilitada,
@@ -347,13 +366,19 @@ function Formulario({ datos, onGuardado }: { datos: RespuestaConfigStaff; onGuar
           direccion: direccion.trim() || null,
           horario: horario.trim() || null,
           indicaciones: indicaciones.trim() || null,
+          franjas: franjas.split('\n').map((f) => f.trim()).filter(Boolean),
+          dias_franja: Number(diasFranja) || 0,
         },
+        horario: { activo: horarioActivo, dias: horarioDias, desde: horarioDesde, hasta: horarioHasta },
         vencimiento_horas: Number.isFinite(horasNum) ? horasNum : 0,
         envio: {
           habilitado: envioActivo,
           costo: costoEnvio,
           zona: envioZona.trim() || null,
           indicaciones: envioIndicaciones.trim() || null,
+          modo: envioModo,
+          costo_km: costoKm,
+          radio_km: radio,
         },
       },
       productos: productosBody,
@@ -582,6 +607,21 @@ function Formulario({ datos, onGuardado }: { datos: RespuestaConfigStaff; onGuar
               <textarea id={id} value={indicaciones} onChange={(e) => setIndicaciones(e.target.value)} maxLength={300} rows={2} className={cn(INPUT, 'h-auto py-2')} />
             )}
           </Campo>
+          <Campo
+            label="Franjas para elegir cuándo retira"
+            ayuda='Una por renglón, ej.: "Mañana (9 a 13)". Vacío = no se pregunta. Sale en la etiqueta y en el pedido.'
+          >
+            {(id) => (
+              <textarea id={id} value={franjas} onChange={(e) => setFranjas(e.target.value)} rows={3} placeholder={'Mañana (9 a 13)\nTarde (16 a 20)'} className={cn(INPUT, 'h-auto py-2')} />
+            )}
+          </Campo>
+          {franjas.trim() && (
+            <Campo label="Días para elegir" ayuda="0 = solo hoy; 1 = hoy o mañana; hasta 7.">
+              {(id) => (
+                <input id={id} type="number" inputMode="numeric" min={0} max={7} value={diasFranja} onChange={(e) => setDiasFranja(e.target.value)} className={INPUT} />
+              )}
+            </Campo>
+          )}
           <Campo label="Horas de reserva sin pagar" ayuda="Pasado ese tiempo el pedido se cancela solo.">
             {(id) => (
               <input id={id} type="number" inputMode="numeric" min={1} max={720} value={horas} onChange={(e) => setHoras(e.target.value)} className={INPUT} />
@@ -599,11 +639,58 @@ function Formulario({ datos, onGuardado }: { datos: RespuestaConfigStaff; onGuar
           descripcion="Activado, en la web el cliente elige retirar o que se lo manden, y deja su dirección. El envío lo piden ustedes por Uber Envíos."
         />
         <div className="mt-3 space-y-3">
-          <Campo label="Costo del envío" ayuda="Se suma al total del pedido. Poné lo que suele costar un Uber Envíos a la zona (0 = sin cargo).">
+          <div role="radiogroup" aria-label="Cómo se cobra el envío" className="grid grid-cols-2 gap-2">
+            {(
+              [
+                ['fijo', 'Costo fijo', 'Lo mismo a cualquier dirección'],
+                ['distancia', 'Por distancia', 'Base + $ por km desde el local'],
+              ] as const
+            ).map(([valor, titulo, desc]) => (
+              <button
+                key={valor}
+                type="button"
+                role="radio"
+                aria-checked={envioModo === valor}
+                onClick={() => setEnvioModo(valor)}
+                className={cn(
+                  'rounded-xl px-3 py-2 text-left ring-1 active:scale-95',
+                  envioModo === valor ? 'bg-[#e8f5f1] ring-[#006d5a]' : 'bg-white ring-[#ebe6df]',
+                )}
+              >
+                <span className="block text-xs font-semibold text-[#3d2c24]">{titulo}</span>
+                <span className="block text-[11px] text-[#7d6c64]">{desc}</span>
+              </button>
+            ))}
+          </div>
+          <Campo
+            label={envioModo === 'distancia' ? 'Costo base' : 'Costo del envío'}
+            ayuda={
+              envioModo === 'distancia'
+                ? 'Lo que se cobra siempre, más el costo por km.'
+                : 'Se suma al total del pedido. Poné lo que suele costar un Uber Envíos a la zona (0 = sin cargo).'
+            }
+          >
             {(id) => (
               <input id={id} value={envioCosto} onChange={(e) => setEnvioCosto(e.target.value)} inputMode="numeric" placeholder="3500" className={cn(INPUT, 'tabular-nums')} />
             )}
           </Campo>
+          {envioModo === 'distancia' && (
+            <div className="grid grid-cols-2 gap-2">
+              <Campo label="$ por km" ayuda="Se redondea a $ 100.">
+                {(id) => (
+                  <input id={id} value={envioCostoKm} onChange={(e) => setEnvioCostoKm(e.target.value)} inputMode="numeric" placeholder="600" className={cn(INPUT, 'tabular-nums')} />
+                )}
+              </Campo>
+              <Campo label="Hasta (km)" ayuda="Más lejos, no se acepta.">
+                {(id) => (
+                  <input id={id} value={envioRadio} onChange={(e) => setEnvioRadio(e.target.value)} inputMode="decimal" placeholder="8" className={cn(INPUT, 'tabular-nums')} />
+                )}
+              </Campo>
+              <p className="col-span-2 text-[11px] text-[#7d6c64]">
+                Se mide desde la dirección de retiro, con la dirección que escribe el cliente (km aproximados por calle). Si no se encuentra la dirección, la web le pide que la corrija.
+              </p>
+            </div>
+          )}
           <Campo label="Hasta dónde llegan" ayuda='Ej.: "San Miguel de Tucumán y Yerba Buena". Obligatorio para activar los envíos.'>
             {(id) => <input id={id} value={envioZona} onChange={(e) => setEnvioZona(e.target.value)} maxLength={200} className={INPUT} />}
           </Campo>
@@ -613,6 +700,47 @@ function Formulario({ datos, onGuardado }: { datos: RespuestaConfigStaff; onGuar
             )}
           </Campo>
         </div>
+      </section>
+
+      <section aria-labelledby="ajustes-horario" className="rounded-2xl bg-white p-4 ring-1 ring-[#ebe6df]">
+        <h3 id="ajustes-horario" className="section-label mb-2">Horario de la web</h3>
+        <Interruptor
+          activo={horarioActivo}
+          onChange={setHorarioActivo}
+          label={horarioActivo ? 'La web toma pedidos solo en este horario' : 'La web toma pedidos a toda hora'}
+          descripcion="Fuera de horario la venta se pausa sola y la web dice cuándo vuelve. No hace falta apagarla a mano."
+        />
+        {horarioActivo && (
+          <div className="mt-3 space-y-3">
+            <div role="group" aria-label="Días" className="flex flex-wrap gap-1.5">
+              {['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'].map((d, i) => {
+                const on = horarioDias.includes(i)
+                return (
+                  <button
+                    key={d}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => setHorarioDias((v) => (on ? v.filter((x) => x !== i) : [...v, i].sort()))}
+                    className={cn(
+                      'h-10 min-w-11 rounded-xl px-2 text-xs font-semibold active:scale-95',
+                      on ? 'bg-[#006d5a] text-white' : 'bg-[#f3efe9] text-[#7d6c64]',
+                    )}
+                  >
+                    {d}
+                  </button>
+                )
+              })}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <Campo label="Desde">
+                {(id) => <input id={id} type="time" value={horarioDesde} onChange={(e) => setHorarioDesde(e.target.value)} className={INPUT} />}
+              </Campo>
+              <Campo label="Hasta">
+                {(id) => <input id={id} type="time" value={horarioHasta} onChange={(e) => setHorarioHasta(e.target.value)} className={INPUT} />}
+              </Campo>
+            </div>
+          </div>
+        )}
       </section>
 
       <div aria-live="polite">

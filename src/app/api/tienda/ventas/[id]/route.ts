@@ -1,8 +1,9 @@
-import { NextResponse } from 'next/server'
+import { after, NextResponse } from 'next/server'
 import { logAudit } from '@/lib/audit'
 import { isManagerOrAbove } from '@/lib/roles'
 import { requireRolActivo } from '@/lib/tienda/auth'
 import { faltaMigracion, MENSAJE_FALTA_MIGRACION, tiendaAdmin } from '@/lib/tienda/db'
+import { avisarCliente } from '@/lib/tienda/emails'
 import { detalleError } from '@/lib/tienda/respuestas'
 import type { EstadoVenta, TiendaVentaRow } from '@/lib/tienda/tipos'
 import { esUuid } from '@/lib/tienda/validar'
@@ -14,14 +15,17 @@ import { aVentaStaff, cargarVenta, COLUMNAS_VENTA, nombresDePerfiles, pesos } fr
 // Mueve una venta web de estado:
 //   pendiente_pago → pagado      (llegó el comprobante por el monto exacto)
 //   pendiente_pago → cancelado
+//   pagado         → listo       (SOLO retiro: está armado, se avisa al cliente)
 //   pagado         → retirado    (el cliente se la llevó)
+//   listo          → retirado | cancelado
 //   pagado         → en_camino   (SOLO con envío: salió el Uber; link de seguimiento opcional)
 //   pagado         → cancelado   (con motivo: hay que devolver la plata)
 //   en_camino      → retirado    (llegó a destino)
 //   en_camino      → cancelado   (con motivo: no se pudo entregar)
 //   cancelado      → pagado      (SOLO si se canceló por vencida: el cliente
 //                                 pagó a tiempo pero el comprobante se vio tarde)
-// 'pagado' y 'cancelado': socio o encargado. 'en_camino' y 'retirado': también barista.
+// 'pagado' y 'cancelado': socio o encargado. 'listo', 'en_camino' y 'retirado': también barista.
+// GET devuelve una venta (para la etiqueta imprimible).
 // Al pasar una vencida a 'pagado' se limpian cancelado_at/_por y el motivo,
 // para que el ticket y /tienda la vean como una pagada más; lo que tenía queda
 // en la auditoría (metadata.vencida y metadata.cancelado_at).
@@ -35,7 +39,8 @@ type Destino = Exclude<EstadoVenta, 'pendiente_pago'>
 
 const TRANSICIONES: Record<EstadoVenta, readonly Destino[]> = {
   pendiente_pago: ['pagado', 'cancelado'],
-  pagado: ['retirado', 'en_camino', 'cancelado'],
+  pagado: ['listo', 'retirado', 'en_camino', 'cancelado'],
+  listo: ['retirado', 'cancelado'],
   en_camino: ['retirado', 'cancelado'],
   retirado: [],
   cancelado: ['pagado'], // solo las vencidas: ver abajo
@@ -44,13 +49,14 @@ const TRANSICIONES: Record<EstadoVenta, readonly Destino[]> = {
 const ETIQUETA: Record<EstadoVenta, string> = {
   pendiente_pago: 'por cobrar',
   pagado: 'pagada',
+  listo: 'lista para retirar',
   en_camino: 'en camino',
   retirado: 'entregada',
   cancelado: 'cancelada',
 }
 
 function esDestino(v: unknown): v is Destino {
-  return v === 'pagado' || v === 'en_camino' || v === 'retirado' || v === 'cancelado'
+  return v === 'pagado' || v === 'listo' || v === 'en_camino' || v === 'retirado' || v === 'cancelado'
 }
 
 /** Link de seguimiento: solo https y hasta 500 caracteres. */
@@ -65,6 +71,24 @@ function linkSeguimiento(v: unknown): { ok: true; valor: string | null } | { ok:
     return u.protocol === 'https:' ? { ok: true, valor: u.toString() } : { ok: false }
   } catch {
     return { ok: false }
+  }
+}
+
+export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
+  const auth = await requireRolActivo(['socio', 'encargado', 'barista'])
+  if (auth.response) return auth.response
+  const { id } = await context.params
+  if (!esUuid(id)) return NextResponse.json({ error: 'Venta inválida' }, { status: 400 })
+  try {
+    const admin = tiendaAdmin()
+    const cargada = await cargarVenta(admin, { id })
+    if (!cargada) return NextResponse.json({ error: 'Venta no encontrada' }, { status: 404 })
+    const v = cargada.venta
+    const nombres = await nombresDePerfiles(admin, [v.pagado_por, v.retirado_por, v.cancelado_por, v.enviado_por ?? null, v.listo_por ?? null])
+    return NextResponse.json({ venta: aVentaStaff(v, cargada.items, nombres) })
+  } catch (err) {
+    console.error('[tienda] GET /api/tienda/ventas/[id]:', detalleError(err))
+    return NextResponse.json({ error: 'No se pudo leer la venta' }, { status: 500 })
   }
 }
 
@@ -84,7 +108,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   }
   const destino = body.estado
 
-  if (destino !== 'retirado' && destino !== 'en_camino' && !isManagerOrAbove(user.role)) {
+  if (destino !== 'retirado' && destino !== 'en_camino' && destino !== 'listo' && !isManagerOrAbove(user.role)) {
     return NextResponse.json(
       { error: 'Solo un encargado o un socio puede marcar ventas como pagadas o cancelarlas' },
       { status: 403 },
@@ -124,13 +148,19 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
         { status: 409 },
       )
     }
+    if (destino === 'listo' && actual.entrega_tipo === 'envio') {
+      return NextResponse.json(
+        { error: `La venta ${actual.codigo} va con envío: marcala "En camino" cuando salga.` },
+        { status: 409 },
+      )
+    }
     if (destino === 'en_camino' && actual.entrega_tipo !== 'envio') {
       return NextResponse.json(
         { error: `La venta ${actual.codigo} es para retirar en el local: no lleva envío.` },
         { status: 409 },
       )
     }
-    if (destino === 'cancelado' && (actual.estado === 'pagado' || actual.estado === 'en_camino') && !motivo) {
+    if (destino === 'cancelado' && actual.estado !== 'pendiente_pago' && !motivo) {
       return NextResponse.json(
         { error: 'Contá por qué se cancela una venta ya pagada (y acordate de devolver la transferencia).' },
         { status: 400 },
@@ -144,6 +174,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     if (destino === 'en_camino') {
       Object.assign(cambios, { enviado_at: ahora, enviado_por: user.id, seguimiento_url: seguimiento.valor })
     }
+    if (destino === 'listo') Object.assign(cambios, { listo_at: ahora, listo_por: user.id })
     if (destino === 'retirado') Object.assign(cambios, { retirado_at: ahora, retirado_por: user.id })
     if (destino === 'cancelado') {
       Object.assign(cambios, { cancelado_at: ahora, cancelado_por: user.id, motivo_cancelacion: motivo })
@@ -187,9 +218,19 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
       },
     })
 
+    if (destino === 'pagado' || destino === 'listo' || destino === 'en_camino' || destino === 'cancelado') {
+      after(() => avisarCliente(admin, id, destino).catch(() => {}))
+    }
+
     if (!cargada) return NextResponse.json({ ok: true })
     const v = cargada.venta
-    const nombres = await nombresDePerfiles(admin, [v.pagado_por, v.retirado_por, v.cancelado_por, v.enviado_por ?? null])
+    const nombres = await nombresDePerfiles(admin, [
+      v.pagado_por,
+      v.retirado_por,
+      v.cancelado_por,
+      v.enviado_por ?? null,
+      v.listo_por ?? null,
+    ])
     return NextResponse.json({ ok: true, venta: aVentaStaff(v, cargada.items, nombres) })
   } catch (err) {
     if (faltaMigracion(err)) {

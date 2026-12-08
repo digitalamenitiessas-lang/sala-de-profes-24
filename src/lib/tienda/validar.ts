@@ -178,6 +178,23 @@ export function validarCrearVenta(body: unknown): ResultadoValidacion<CrearVenta
     }
   }
 
+  // franja de retiro (opcional): la ruta controla que el día y la franja existan
+  let retiroFranja: { dia: string; franja: string } | null = null
+  if (body.retiro_franja !== undefined && body.retiro_franja !== null) {
+    const f = body.retiro_franja
+    if (
+      !esObjeto(f) ||
+      typeof f.dia !== 'string' ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(f.dia) ||
+      typeof f.franja !== 'string' ||
+      f.franja.trim().length === 0 ||
+      f.franja.length > 60
+    ) {
+      return falla('Elegí cuándo pasás a retirar.', 'retiro_franja')
+    }
+    retiroFranja = { dia: f.dia, franja: f.franja.trim() }
+  }
+
   return {
     ok: true,
     data: {
@@ -188,6 +205,7 @@ export function validarCrearVenta(body: unknown): ResultadoValidacion<CrearVenta
       origen: 'landing',
       ...(entrega ? { entrega } : {}),
       ...(codigoPromo ? { codigo_promo: codigoPromo } : {}),
+      ...(retiroFranja ? { retiro_franja: retiroFranja } : {}),
     },
   }
 }
