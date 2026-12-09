@@ -6,7 +6,8 @@ import { AlertTriangle, Loader2, Pause, Pencil, Play, Plus, Tag, Trash2 } from '
 import { apiFetcher } from '@/lib/swr/fetchers'
 import { errorToast, successToast } from '@/lib/toast-helpers'
 import { cn } from '@/lib/utils'
-import type { PromoBody, PromoStaff, TipoPromo } from '@/lib/tienda/tipos'
+import type { PromoBody, PromoStaff, RespuestaConfigStaff, TipoPromo } from '@/lib/tienda/tipos'
+import { VistaCliente } from './campos'
 import { fmtFechaHora, fmtPesos } from './formato'
 
 // ---------------------------------------------------------------------------
@@ -68,6 +69,121 @@ function aLocal(iso: string | null): string {
   const d = new Date(iso)
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+
+/** Etiqueta roja que la web pega en la tarjeta del producto. */
+function etiqueta(tipo: TipoPromo, valor: number, lleva: number, paga: number): string {
+  switch (tipo) {
+    case 'porcentaje':
+      return `−${valor}%`
+    case 'monto':
+      return `−${fmtPesos(valor)}`
+    case 'envio_gratis':
+      return 'Envío gratis'
+    case 'lleva_paga':
+      return `${lleva}x${paga}`
+  }
+}
+
+/** La línea que muestra la web en "Promos de esta sucursal" (igual que la landing). */
+function textoWeb(tipo: TipoPromo, valor: number, lleva: number, paga: number, minimo: number): string {
+  const desde = minimo > 1 ? ` llevando ${minimo} o más` : ''
+  switch (tipo) {
+    case 'porcentaje':
+      return `${valor}% de descuento${desde}`
+    case 'monto':
+      return `${fmtPesos(valor)} de descuento${desde}`
+    case 'envio_gratis':
+      return `Envío sin cargo${desde}`
+    case 'lleva_paga':
+      return `Llevás ${lleva}, pagás ${paga}`
+  }
+}
+
+/** Vista previa de la promo: dónde aparece en la web y un ejemplo con números. */
+function VistaPromo({
+  nombre, descripcion, tipo, valor, lleva, paga, minimo, productoId, codigo, desde, hasta,
+}: {
+  nombre: string; descripcion: string; tipo: TipoPromo; valor: number; lleva: number; paga: number; minimo: number
+  productoId: string; codigo: string; desde: string; hasta: string
+}) {
+  const { data } = useSWR<RespuestaConfigStaff>('/api/tienda/config', apiFetcher, { revalidateOnFocus: false })
+  const productos = data?.productos ?? []
+  const prod = productos.find((p) => p.id === productoId) ?? null
+  const ejemplo = prod ?? productos.find((p) => p.precio > 0) ?? null
+  const n = Math.max(minimo || 1, tipo === 'lleva_paga' ? lleva || 2 : 1)
+  const subtotal = ejemplo ? ejemplo.precio * n : 0
+  const descuento =
+    tipo === 'porcentaje'
+      ? Math.round((subtotal * (valor || 0)) / 100)
+      : tipo === 'monto'
+        ? Math.min(valor || 0, subtotal)
+        : tipo === 'lleva_paga' && ejemplo && lleva > paga
+          ? Math.floor(n / lleva) * (lleva - paga) * ejemplo.precio
+          : 0
+  const vigencia = [desde && `desde el ${fmtFechaHora(new Date(desde).toISOString())}`, hasta && `hasta el ${fmtFechaHora(new Date(hasta).toISOString())}`]
+    .filter(Boolean)
+    .join(' ')
+
+  return (
+    <div className="space-y-2">
+      <VistaCliente>
+        {codigo ? (
+          <p>
+            <span className="font-semibold">No se anuncia en la web.</span> Se aplica solo si el cliente escribe el código{' '}
+            <span className="rounded bg-white px-1.5 py-0.5 font-mono font-bold">{codigo}</span> al hacer el pedido.
+          </p>
+        ) : (
+          <>
+            {prod && (
+              <div className="flex items-center gap-2 rounded-lg border-2 border-[#1e1a15]/30 bg-white/85 p-2">
+                {prod.imagen_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={prod.imagen_url} alt="" className="size-12 rounded object-cover" />
+                ) : (
+                  <span className="size-12 rounded bg-[#e6dccb]" aria-hidden />
+                )}
+                <div>
+                  <span className="inline-block -rotate-2 rounded bg-[#d6402c] px-1.5 py-0.5 text-xs font-bold text-white">{etiqueta(tipo, valor, lleva, paga)}</span>
+                  <p className="font-bold">{prod.nombre}</p>
+                </div>
+              </div>
+            )}
+            <div className="rounded-lg border-2 border-[#005938]/50 bg-white/80 p-2.5">
+              <p className="text-sm font-bold text-[#005938]">Promos de esta sucursal</p>
+              <p className="mt-1">
+                <span className="font-semibold">{nombre.trim() || 'Nombre de la promo'}</span> · {textoWeb(tipo, valor, lleva, paga, minimo)}
+                {prod && <span className="text-[#5a5047]"> en {prod.nombre}</span>}
+              </p>
+              {descripcion.trim() && <p className="text-xs text-[#5a5047]">{descripcion.trim()}</p>}
+              <p className="mt-1 text-xs text-[#5a5047]">Se aplica sola la que más te conviene; no se suman.</p>
+            </div>
+          </>
+        )}
+        {vigencia && <p className="text-xs text-[#5a5047]">Vale {vigencia}.</p>}
+      </VistaCliente>
+      {ejemplo && tipo !== 'envio_gratis' && (
+        <p className="rounded-xl bg-[#e8f5f1] px-3 py-2 text-[11px] text-[#3d2c24]">
+          <span className="font-semibold">Ejemplo:</span> {n} × {ejemplo.nombre}
+          {!prod ? ' (en un pedido cualquiera)' : ''} = {fmtPesos(subtotal)} →{' '}
+          {descuento > 0 ? (
+            <>
+              paga <span className="font-bold">{fmtPesos(subtotal - descuento)}</span> (ahorra {fmtPesos(descuento)})
+            </>
+          ) : (
+            'completá el descuento para ver el precio final'
+          )}
+          . Aproximado: el total exacto lo calcula el sistema al comprar.
+        </p>
+      )}
+      {tipo === 'envio_gratis' && (
+        <p className="rounded-xl bg-[#e8f5f1] px-3 py-2 text-[11px] text-[#3d2c24]">
+          <span className="font-semibold">Ejemplo:</span> si elige envío a domicilio{minimo > 1 ? ` y lleva ${minimo} o más` : ''}, el envío le sale $ 0. Si retira, no cambia nada.
+        </p>
+      )}
+    </div>
+  )
 }
 
 function FormPromo({
@@ -208,6 +324,19 @@ function FormPromo({
           <textarea id={id} value={descripcion} onChange={(e) => setDescripcion(e.target.value)} maxLength={300} rows={2} className={cn(INPUT, 'h-auto py-2')} />
         )}
       </Campo>
+      <VistaPromo
+        nombre={nombre}
+        descripcion={descripcion}
+        tipo={tipo}
+        valor={Number(valor.replace(/[$.\s]/g, '').replace(',', '.')) || 0}
+        lleva={Number(lleva) || 0}
+        paga={Number(paga) || 0}
+        minimo={Number(minimo) || 1}
+        productoId={productoId}
+        codigo={codigo.trim()}
+        desde={desde}
+        hasta={hasta}
+      />
       {error && (
         <p className="flex items-start gap-1.5 rounded-xl bg-[#fef2f2] px-3 py-2 text-xs font-semibold text-[#ea504c]">
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
@@ -284,9 +413,14 @@ export function PromosTienda() {
 
   return (
     <div className="space-y-3">
-      <p className="px-1 text-[11px] text-[#7d6c64]">
-        Sin código se aplican solas en la web. Con código, solo si el cliente lo escribe. Por pedido se aplica una: la que más descuenta.
-      </p>
+      <div className="rounded-xl bg-white px-3 py-2.5 text-[11px] text-[#7d6c64] ring-1 ring-[#ebe6df]">
+        <p className="font-semibold text-[#3d2c24]">Cómo funcionan</p>
+        <ul className="mt-1 list-disc space-y-0.5 pl-4">
+          <li><span className="font-semibold">Sin código:</span> se anuncian en la web, con una etiqueta roja en el producto, y se aplican solas.</li>
+          <li><span className="font-semibold">Con código</span> (ej. EGRESADOS10): no se anuncian; valen solo si el cliente lo escribe.</li>
+          <li>Por pedido se aplica una sola: la que más descuenta.</li>
+        </ul>
+      </div>
       <button
         type="button"
         onClick={() => setEditando('nueva')}
@@ -309,9 +443,12 @@ export function PromosTienda() {
                     {est.label}
                   </span>
                 </p>
-                <p className="text-xs text-[#7d6c64]">{resumenPromo(p)}</p>
+                <p className="flex flex-wrap items-center gap-1.5 text-xs text-[#7d6c64]">
+                  <span className="-rotate-2 rounded bg-[#d6402c] px-1.5 py-0.5 text-[10px] font-bold text-white">{etiqueta(p.tipo, p.valor, p.lleva ?? 0, p.paga ?? 0)}</span>
+                  {resumenPromo(p)}
+                </p>
                 <p className="mt-0.5 text-[11px] text-[#a39e97]">
-                  {p.codigo ? <>Código <span className="font-mono font-semibold text-[#3d2c24]">{p.codigo}</span></> : 'Automática'}
+                  {p.codigo ? <>Solo con el código <span className="font-mono font-semibold text-[#3d2c24]">{p.codigo}</span></> : 'Se anuncia en la web y se aplica sola'}
                   {' · '}usada {p.usos}{p.usos_max ? ` de ${p.usos_max}` : ''} {p.usos === 1 ? 'vez' : 'veces'}
                   {p.hasta ? ` · hasta ${fmtFechaHora(p.hasta)}` : ''}
                 </p>

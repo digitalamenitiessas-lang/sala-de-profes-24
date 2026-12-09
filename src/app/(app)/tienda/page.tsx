@@ -288,13 +288,15 @@ export default function TiendaPage() {
       <AgotadosTienda />
 
       {/* Pestañas */}
-      <div role="tablist" aria-label="Estado de las ventas" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
-        {TABS.map((t) => {
+      <div role="tablist" aria-label="Estado de las ventas" className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-1">
+        {TABS.map((t, i) => {
           const n = conteos?.[t.key]
           const activa = t.key === tab
           return (
+            <span key={t.key} role="presentation" className="flex shrink-0 items-center gap-1">
+            {i > 0 && i < 5 && <span aria-hidden className="text-xs text-[#c9c2b8]">{i === 3 ? 'o' : '›'}</span>}
+            {i === 5 && <span aria-hidden className="mx-1 h-6 w-px bg-[#ebe6df]" />}
             <button
-              key={t.key}
               type="button"
               role="tab"
               aria-selected={activa}
@@ -313,6 +315,7 @@ export default function TiendaPage() {
                 </span>
               )}
             </button>
+            </span>
           )
         })}
       </div>

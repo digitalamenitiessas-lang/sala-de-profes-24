@@ -7,8 +7,8 @@ import { apiFetcher } from '@/lib/swr/fetchers'
 import { errorToast, successToast } from '@/lib/toast-helpers'
 import { cn } from '@/lib/utils'
 import type { ConfigPatchBody, RespuestaConfigStaff } from '@/lib/tienda/tipos'
-import { Campo, INPUT, Interruptor } from './campos'
-import { parsePesos } from './formato'
+import { Campo, INPUT, Interruptor, Seccion } from './campos'
+import { fmtPesos, parsePesos } from './formato'
 
 // ---------------------------------------------------------------------------
 // Ajustes de la tienda web (solo socio y encargado):
@@ -57,6 +57,11 @@ function Formulario({ datos, onGuardado }: { datos: RespuestaConfigStaff; onGuar
   const [horarioDesde, setHorarioDesde] = useState(c.horario.desde)
   const [horarioHasta, setHorarioHasta] = useState(c.horario.hasta)
   const [guardando, setGuardando] = useState(false)
+  const [inicial] = useState(() => JSON.stringify([c.venta_habilitada, c.mensaje ?? '', c.pago.alias ?? '', c.pago.cbu ?? '', c.pago.titular ?? '',
+    c.pago.banco ?? '', c.pago.cuit ?? '', c.whatsapp ?? '', c.retiro.direccion ?? '', c.retiro.horario ?? '', c.retiro.indicaciones ?? '',
+    String(c.vencimiento_horas), c.envio.habilitado, c.envio.costo > 0 ? String(c.envio.costo) : '', c.envio.zona ?? '',
+    c.envio.indicaciones ?? '', c.envio.modo, c.envio.costo_km > 0 ? String(c.envio.costo_km) : '', c.envio.radio_km > 0 ? String(c.envio.radio_km) : '',
+    c.retiro.franjas.join('\n'), String(c.retiro.dias_franja), c.horario.activo, c.horario.dias, c.horario.desde, c.horario.hasta]))
   const [error, setError] = useState<string | null>(null)
 
   async function guardar() {
@@ -146,14 +151,27 @@ function Formulario({ datos, onGuardado }: { datos: RespuestaConfigStaff; onGuar
     }
   }
 
+  // ---- Lo que ve el cliente (se arma con lo que está escrito, aunque no esté guardado) ----
+  const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
+  const listaFranjas = franjas.split('\n').map((f) => f.trim()).filter(Boolean)
+  const base = parsePesos(envioCosto) ?? 0
+  const porKm = parsePesos(envioCostoKm) ?? 0
+  const radioNum = Number(envioRadio.replace(',', '.')) || 0
+  const costoA = (km: number) => Math.ceil((base + porKm * km) / 100) * 100
+  const diasTexto = horarioDias.length === 7 ? 'todos los días' : horarioDias.map((d) => DIAS[d]).join(', ') || 'ningún día'
+  const cambios = JSON.stringify([ventaHabilitada, mensaje, alias, cbu, titular, banco, cuit, whatsapp, direccion, horario, indicaciones, horas,
+    envioActivo, envioCosto, envioZona, envioIndicaciones, envioModo, envioCostoKm, envioRadio, franjas, diasFranja,
+    horarioActivo, horarioDias, horarioDesde, horarioHasta]) !== inicial
+
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault()
         void guardar()
       }}
-      className="space-y-4"
+      className="space-y-3"
     >
+      <p className="px-1 text-[11px] text-[#7d6c64]">Tocá cada parte para ver qué hace, cambiarla y ver cómo lo ve el cliente. Se guarda todo junto con el botón de abajo.</p>
       {/* Estado de la conexión con la landing */}
       <div className="space-y-1.5 rounded-xl bg-[#faf8f5] px-3 py-2.5 text-[11px] text-[#7d6c64]">
         <p className="flex items-center gap-1.5">
@@ -182,8 +200,21 @@ function Formulario({ datos, onGuardado }: { datos: RespuestaConfigStaff; onGuar
         </p>
       </div>
 
-      <section aria-labelledby="ajustes-venta" className="rounded-2xl bg-white p-4 ring-1 ring-[#ebe6df]">
-        <h3 id="ajustes-venta" className="section-label mb-2">Venta web</h3>
+      <Seccion
+        titulo="Venta web"
+        resumen={ventaHabilitada ? (mensaje.trim() ? `Activa · con aviso: "${mensaje.trim()}"` : 'Activa') : 'Pausada: nadie puede comprar'}
+        alerta={!ventaHabilitada}
+        que="El interruptor general: abre o pausa la compra en la web. El aviso sale arriba del formulario de compra."
+        vista={
+          !ventaHabilitada ? (
+            <p className="rounded-lg border-2 border-[#1e1a15]/30 bg-white/80 px-3 py-2 font-semibold">La venta web está pausada en esta sucursal</p>
+          ) : mensaje.trim() ? (
+            <p className="rounded-lg border-2 border-dashed border-[#005938]/50 bg-white/80 px-3 py-2 text-base italic">{mensaje.trim()}</p>
+          ) : (
+            <p className="text-[#5a5047]">Sin aviso: el formulario de compra arranca directo con los productos.</p>
+          )
+        }
+      >
         <Interruptor
           activo={ventaHabilitada}
           onChange={setVentaHabilitada}
@@ -204,10 +235,24 @@ function Formulario({ datos, onGuardado }: { datos: RespuestaConfigStaff; onGuar
             )}
           </Campo>
         </div>
-      </section>
+      </Seccion>
 
-      <section aria-labelledby="ajustes-pago" className="rounded-2xl bg-white p-4 ring-1 ring-[#ebe6df]">
-        <h3 id="ajustes-pago" className="section-label mb-2">Dónde transfieren</h3>
+      <Seccion
+        titulo="Dónde transfieren"
+        resumen={alias.trim() ? `Alias ${alias.trim()}${titular.trim() ? ` · ${titular.trim()}` : ''}` : cbu.trim() ? `CBU ${cbu.trim()}` : 'Sin cargar: no se puede activar la venta'}
+        alerta={!alias.trim() && !cbu.trim()}
+        que="La cuenta a la que el cliente transfiere. Aparece en su ticket después de hacer el pedido, para copiarla con un toque."
+        vista={
+          <div className="rounded-lg border-2 border-[#1e1a15]/20 bg-white/80 p-3">
+            <p className="text-xs font-bold uppercase tracking-wide text-[#b23121]">Paso 1 · {alias.trim() ? 'Copiá el alias' : 'Copiá el CBU'}</p>
+            <p className="mt-1 font-mono text-base font-bold">{alias.trim() || cbu.trim() || '— sin cargar —'}</p>
+            {(titular.trim() || banco.trim()) && (
+              <p className="text-xs text-[#5a5047]">{[titular.trim(), banco.trim()].filter(Boolean).join(' · ')}</p>
+            )}
+            <p className="mt-2 text-xs font-bold uppercase tracking-wide text-[#b23121]">Paso 2 · Transferí exactamente el total</p>
+          </div>
+        }
+      >
         {!puedeCobro && (
           <p className="mb-3 flex items-center gap-1.5 rounded-xl bg-[#faf8f5] px-3 py-2 text-[11px] font-semibold text-[#7d6c64]">
             <Lock className="size-3.5 shrink-0" aria-hidden />
@@ -237,16 +282,71 @@ function Formulario({ datos, onGuardado }: { datos: RespuestaConfigStaff; onGuar
             </Campo>
           </div>
         </div>
-      </section>
+      </Seccion>
 
-      <section aria-labelledby="ajustes-whatsapp" className="rounded-2xl bg-white p-4 ring-1 ring-[#ebe6df]">
-        <h3 id="ajustes-whatsapp" className="section-label mb-2">Comprobantes y retiro</h3>
-        <div className="space-y-3">
+      <Seccion
+        titulo="Comprobantes y reserva"
+        resumen={`${whatsapp.trim() ? `WhatsApp ${whatsapp.trim()}` : 'Sin WhatsApp'} · se cancela sola a las ${horas || '?'} h sin pago`}
+        alerta={!whatsapp.trim()}
+        que="Adónde manda el cliente el comprobante de la transferencia, y cuánto tiempo se guarda el pedido sin pagar antes de cancelarse solo."
+        vista={
+          <div className="rounded-lg border-2 border-[#1e1a15]/20 bg-white/80 p-3">
+            <p className="text-xs font-bold uppercase tracking-wide text-[#b23121]">Paso 3 · Mandanos el comprobante</p>
+            {whatsapp.trim() ? (
+              <p className="mt-1 inline-block rounded-full bg-[#005938] px-3 py-1 text-xs font-semibold text-white">Enviar por WhatsApp</p>
+            ) : (
+              <p className="mt-1 text-xs">Sin WhatsApp cargado, le pedimos que lo mande por Instagram.</p>
+            )}
+            <p className="mt-2 text-xs font-bold uppercase tracking-wide text-[#b23121]">Paso 4 · Esperá el sello de PAGADO</p>
+            <p className="text-xs text-[#5a5047]">&quot;Te guardamos el pedido hasta el …&quot; (la hora del pedido + {horas || '?'} h).</p>
+          </div>
+        }
+      >
           <Campo label="WhatsApp para comprobantes" ayuda={puedeCobro ? 'Con 549 adelante y sin el 15: 5493815551234.' : LEYENDA_SOLO_SOCIO}>
             {(id) => (
               <input id={id} value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} inputMode="numeric" {...cobro('5493815551234', 'font-mono')} />
             )}
           </Campo>
+          <Campo label="Horas de reserva sin pagar" ayuda="Pasado ese tiempo el pedido se cancela solo.">
+            {(id) => (
+              <input id={id} type="number" inputMode="numeric" min={1} max={720} value={horas} onChange={(e) => setHoras(e.target.value)} className={INPUT} />
+            )}
+          </Campo>
+      </Seccion>
+
+      <Seccion
+        titulo="Retiro en el local"
+        resumen={direccion.trim() ? `${direccion.trim()}${listaFranjas.length ? ` · ${listaFranjas.length} franjas para elegir` : ''}` : 'Sin dirección cargada'}
+        alerta={!direccion.trim()}
+        que="Dónde y cuándo retira el cliente. Si cargás franjas, al comprar elige el día y la franja en que pasa (sale en la etiqueta y en el pedido)."
+        vista={
+          <>
+            <div className="rounded-lg border-2 border-[#1e1a15]/20 bg-white/80 p-3">
+              <p className="text-xs font-bold uppercase tracking-wide text-[#005938]">Retirás en</p>
+              <p className="font-bold">{direccion.trim() || '— sin dirección —'}</p>
+              {horario.trim() && <p className="text-[#5a5047]">{horario.trim()}</p>}
+              {indicaciones.trim() && <p className="mt-1 text-xs text-[#5a5047]">{indicaciones.trim()}</p>}
+            </div>
+            {listaFranjas.length > 0 && (
+              <div>
+                <p className="text-xs font-bold">¿Cuándo pasás?</p>
+                <div className="mt-1 flex flex-wrap gap-1">
+                  {Array.from({ length: Math.min(Number(diasFranja) || 0, 7) + 1 }, (_, i) => (
+                    <span key={i} className={cn('rounded-full border-2 px-2 py-0.5 text-xs font-semibold', i === 0 ? 'border-[#005938] bg-[#005938] text-white' : 'border-[#1e1a15]/30 bg-white')}>
+                      {i === 0 ? 'Hoy' : i === 1 ? 'Mañana' : `En ${i} días`}
+                    </span>
+                  ))}
+                </div>
+                <div className="mt-1 flex flex-wrap gap-1">
+                  {listaFranjas.map((f) => (
+                    <span key={f} className="rounded-full border-2 border-[#1e1a15]/30 bg-white px-2 py-0.5 text-xs font-semibold">{f}</span>
+                  ))}
+                </div>
+              </div>
+            )}
+          </>
+        }
+      >
           <Campo label="Dirección de retiro">
             {(id) => <input id={id} value={direccion} onChange={(e) => setDireccion(e.target.value)} className={INPUT} />}
           </Campo>
@@ -273,16 +373,40 @@ function Formulario({ datos, onGuardado }: { datos: RespuestaConfigStaff; onGuar
               )}
             </Campo>
           )}
-          <Campo label="Horas de reserva sin pagar" ayuda="Pasado ese tiempo el pedido se cancela solo.">
-            {(id) => (
-              <input id={id} type="number" inputMode="numeric" min={1} max={720} value={horas} onChange={(e) => setHoras(e.target.value)} className={INPUT} />
-            )}
-          </Campo>
-        </div>
-      </section>
+      </Seccion>
 
-      <section aria-labelledby="ajustes-envio" className="rounded-2xl bg-white p-4 ring-1 ring-[#ebe6df]">
-        <h3 id="ajustes-envio" className="section-label mb-2">Envíos a domicilio</h3>
+      <Seccion
+        titulo="Envíos a domicilio"
+        resumen={
+          !envioActivo
+            ? 'Apagado: solo retiro en el local'
+            : envioModo === 'fijo'
+              ? `Costo fijo ${base > 0 ? fmtPesos(base) : 'sin cargo'}`
+              : `${fmtPesos(base)} + ${fmtPesos(porKm)} por km${radioNum > 0 ? ` · hasta ${radioNum} km` : ''}`
+        }
+        que="Si están prendidos, el cliente elige entre retirar o que se lo manden, y paga el envío junto con el pedido. El Uber Envíos lo piden ustedes cuando está pago."
+        vista={
+          <>
+            <div className="flex flex-wrap gap-1.5">
+              <span className="rounded-full border-2 border-[#005938] bg-[#005938] px-3 py-1 text-xs font-semibold text-white">Retiro en el local</span>
+              {envioActivo && (
+                <span className="rounded-full border-2 border-[#1e1a15]/30 bg-white px-3 py-1 text-xs font-semibold">
+                  Envío a domicilio{envioModo === 'fijo' ? ` · ${base > 0 ? fmtPesos(base) : 'gratis'}` : ''}
+                </span>
+              )}
+            </div>
+            {!envioActivo ? (
+              <p className="text-[#5a5047]">Con los envíos apagados, solo aparece la opción de retirar.</p>
+            ) : envioModo === 'distancia' ? (
+              <p className="text-[#5a5047]">
+                Al escribir la dirección le calculamos el envío. Ejemplos: a 2 km <b>{fmtPesos(costoA(2))}</b>, a 5 km <b>{fmtPesos(costoA(5))}</b>
+                {radioNum > 0 ? `; más de ${radioNum} km no se acepta` : ''}.
+              </p>
+            ) : null}
+            {envioActivo && envioZona.trim() && <p className="text-xs text-[#5a5047]">Llegamos a: {envioZona.trim()}</p>}
+          </>
+        }
+      >
         <Interruptor
           activo={envioActivo}
           onChange={setEnvioActivo}
@@ -351,10 +475,22 @@ function Formulario({ datos, onGuardado }: { datos: RespuestaConfigStaff; onGuar
             )}
           </Campo>
         </div>
-      </section>
+      </Seccion>
 
-      <section aria-labelledby="ajustes-horario" className="rounded-2xl bg-white p-4 ring-1 ring-[#ebe6df]">
-        <h3 id="ajustes-horario" className="section-label mb-2">Horario de la web</h3>
+      <Seccion
+        titulo="Horario de la web"
+        resumen={horarioActivo ? `${diasTexto} de ${horarioDesde} a ${horarioHasta}` : 'Toma pedidos a toda hora'}
+        que="Si lo prendés, fuera de este horario la web deja de tomar pedidos sola y avisa cuándo vuelve. No hace falta pausarla a mano."
+        vista={
+          horarioActivo ? (
+            <p className="rounded-lg border-2 border-[#1e1a15]/30 bg-white/80 px-3 py-2">
+              Fuera de horario: <span className="font-semibold">Tomamos pedidos {horarioDias.length === 7 ? 'todos los días' : horarioDias.map((d) => ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][d]).join(', ')} de {horarioDesde} a {horarioHasta}.</span>
+            </p>
+          ) : (
+            <p className="text-[#5a5047]">Sin horario: se puede comprar a cualquier hora (el pedido lo preparan cuando abren).</p>
+          )
+        }
+      >
         <Interruptor
           activo={horarioActivo}
           onChange={setHorarioActivo}
@@ -392,7 +528,7 @@ function Formulario({ datos, onGuardado }: { datos: RespuestaConfigStaff; onGuar
             </div>
           </div>
         )}
-      </section>
+      </Seccion>
 
       <div aria-live="polite">
         {error && (
@@ -403,14 +539,17 @@ function Formulario({ datos, onGuardado }: { datos: RespuestaConfigStaff; onGuar
         )}
       </div>
 
-      <button
-        type="submit"
-        disabled={guardando}
-        className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#3d2c24] text-sm font-semibold text-white active:scale-[0.98] disabled:opacity-60"
-      >
-        {guardando ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Save className="size-4" aria-hidden />}
-        Guardar ajustes
-      </button>
+      <div className="sticky bottom-24 z-10 space-y-1 rounded-2xl bg-[#f3efe9]/95 py-1 backdrop-blur">
+        {cambios && <p className="text-center text-[11px] font-semibold text-[#d4943a]">Tenés cambios sin guardar</p>}
+        <button
+          type="submit"
+          disabled={guardando || !cambios}
+          className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#3d2c24] text-sm font-semibold text-white active:scale-[0.98] disabled:opacity-40"
+        >
+          {guardando ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Save className="size-4" aria-hidden />}
+          {cambios ? 'Guardar ajustes' : 'Todo guardado'}
+        </button>
+      </div>
     </form>
   )
 }

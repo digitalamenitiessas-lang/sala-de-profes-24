@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import {
   Check, Clock, Loader2, MessageCircle, Package, Phone, StickyNote, X, Ban, AlertTriangle,
-  Bike, Copy, MapPin, ExternalLink, BellRing, Printer, CalendarClock,
+  Bike, Copy, MapPin, ExternalLink, BellRing, Printer, CalendarClock, Eye,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
@@ -34,6 +34,35 @@ type Props = {
 }
 
 const SEIS_HORAS = 6 * 60 * 60 * 1000
+
+/** Lo que dice ahora el ticket del cliente en la web (mismos títulos que la landing). */
+function loQueVeElCliente(v: VentaStaff): { titulo: string; detalle: string } {
+  const envio = v.entrega_tipo === 'envio'
+  switch (v.estado) {
+    case 'pendiente_pago':
+      return {
+        titulo: 'Los pasos para pagar',
+        detalle: `Copiar el alias, transferir ${fmtPesos(v.total)} y mandar el comprobante. Le guardamos el pedido hasta el ${fmtFechaHora(v.vence_at)}.`,
+      }
+    case 'pagado':
+      return envio
+        ? { titulo: '«¡Listo, ya está pago!»', detalle: 'Estamos preparando tu envío. Cuando salga, ve el link para seguirlo.' }
+        : { titulo: '«¡Ya está pago!»', detalle: `Lo estamos preparando. Cuando toques "Está listo" le avisamos${v.cliente_email ? ' (también por mail)' : ''}.` }
+    case 'listo':
+      return { titulo: '«¡Listo para retirar!»', detalle: `Con la dirección del local y el código ${v.codigo} para mostrar en la barra.` }
+    case 'en_camino':
+      return {
+        titulo: '«¡Tu pedido está en camino!»',
+        detalle: v.seguimiento_url ? 'Con el botón "Seguir el envío".' : 'Sin link de seguimiento: solo que tenga el teléfono a mano.',
+      }
+    case 'retirado':
+      return { titulo: '«¡Presente! Que lo disfrutes.»', detalle: 'Con el botón para repetir el pedido.' }
+    case 'cancelado':
+      return v.motivo_cancelacion === 'vencido'
+        ? { titulo: '«Este pedido venció»', detalle: 'La reserva venció sin que confirmáramos el pago.' }
+        : { titulo: '«Este pedido se canceló»', detalle: 'Con el motivo, si lo cargaron.' }
+  }
+}
 
 export function VentaCard({ venta, esManager, ahora, onAccion }: Props) {
   const [confirmando, setConfirmando] = useState<AccionVenta | null>(null)
@@ -129,6 +158,19 @@ export function VentaCard({ venta, esManager, ahora, onAccion }: Props) {
         </div>
         <p className="shrink-0 font-display text-xl font-bold tabular-nums text-[#3d2c24]">{fmtPesos(venta.total)}</p>
       </div>
+
+      {/* Qué ve el cliente en su ticket */}
+      {(() => {
+        const vista = loQueVeElCliente(venta)
+        return (
+          <p className="mx-4 mt-2 flex items-start gap-1.5 rounded-lg bg-[#faf8f5] px-2.5 py-1.5 text-[11px] text-[#7d6c64]">
+            <Eye className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+            <span>
+              <span className="font-semibold text-[#3d2c24]">El cliente ve en su ticket: {vista.titulo}</span> {vista.detalle}
+            </span>
+          </p>
+        )
+      })()}
 
       {/* Cliente */}
       <div className="mt-3 flex items-center gap-2 px-4">
