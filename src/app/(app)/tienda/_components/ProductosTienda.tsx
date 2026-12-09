@@ -441,7 +441,7 @@ function Editor({
         )}
       </div>
 
-      <div className="sticky bottom-24 z-10 flex gap-2 rounded-2xl bg-white/95 py-1 backdrop-blur">
+      <div className="sticky bottom-[calc(8.75rem+env(safe-area-inset-bottom))] z-[51] sm:bottom-24 flex gap-2 rounded-2xl bg-white/95 py-1 backdrop-blur">
         {cambiado ? (
           <button
             type="button"

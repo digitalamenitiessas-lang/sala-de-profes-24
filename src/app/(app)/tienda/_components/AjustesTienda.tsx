@@ -557,7 +557,7 @@ function Formulario({ datos, onGuardado }: { datos: RespuestaConfigStaff; onGuar
         )}
       </div>
 
-      <div className="sticky bottom-24 z-10 space-y-1 rounded-2xl bg-[#f3efe9]/95 py-1 backdrop-blur">
+      <div className="sticky bottom-[calc(8.75rem+env(safe-area-inset-bottom))] z-[51] sm:bottom-24 space-y-1 rounded-2xl bg-[#f3efe9]/95 py-1 backdrop-blur">
         {cambios && <p className="text-center text-[11px] font-semibold text-[#d4943a]">Tenés cambios sin guardar</p>}
         <button
           type="submit"
