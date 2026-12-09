@@ -57,16 +57,18 @@ function resumen({ venta, items }: VentaConItems): string {
     .join('')
   const envio = Number(venta.costo_envio ?? 0)
   const descuento = Number(venta.descuento ?? 0)
+  const descTransf = Number(venta.descuento_transferencia ?? 0)
   return `
     <table style="width:100%;border-collapse:collapse;font-size:14px;background:#fff;border-radius:10px;padding:8px 12px">
       ${filas}
       ${descuento > 0 ? `<tr><td style="padding:4px 0">Descuento</td><td style="text-align:right">− ${pesos(descuento)}</td></tr>` : ''}
+      ${descTransf > 0 ? `<tr><td style="padding:4px 0">Descuento por transferencia (${venta.descuento_transferencia_pct ?? 0} %)</td><td style="text-align:right">− ${pesos(descTransf)}</td></tr>` : ''}
       ${envio > 0 ? `<tr><td style="padding:4px 0">Envío</td><td style="text-align:right">${pesos(envio)}</td></tr>` : ''}
       <tr><td style="padding:8px 0 4px;font-weight:700;border-top:1px solid #ebe6df">Total</td><td style="padding:8px 0 4px;text-align:right;font-weight:700;border-top:1px solid #ebe6df">${pesos(Number(venta.total))}</td></tr>
     </table>`
 }
 
-function datosPago(config: TiendaConfig): string {
+function datosPago(config: TiendaConfig, venta: VentaConItems['venta']): string {
   const p = config.pago
   const lineas = [
     p.alias ? `Alias: <strong>${esc(p.alias)}</strong>` : null,
@@ -75,7 +77,12 @@ function datosPago(config: TiendaConfig): string {
     p.banco ? `Banco: ${esc(p.banco)}` : null,
   ].filter(Boolean)
   if (lineas.length === 0) return ''
-  return `<p style="margin:14px 0 6px;font-size:14px">Transferí el total a:</p><p style="margin:0;font-size:14px;line-height:1.6">${lineas.join('<br>')}</p>`
+  const descTransf = Number(venta.descuento_transferencia ?? 0)
+  const ahorro =
+    descTransf > 0
+      ? `<p style="margin:10px 0 0;font-size:14px;color:#006d5a"><strong>Pagando por transferencia ahorrás ${pesos(descTransf)}</strong> (${venta.descuento_transferencia_pct ?? 0} % menos en los productos).</p>`
+      : ''
+  return `<p style="margin:14px 0 6px;font-size:14px">Transferí <strong>${pesos(Number(venta.total))}</strong> a:</p><p style="margin:0;font-size:14px;line-height:1.6">${lineas.join('<br>')}</p>${ahorro}`
 }
 
 function armar(
@@ -110,7 +117,7 @@ function armar(
           `¡Gracias, ${nombre}! Recibimos tu pedido`,
           `<p style="margin:0 0 14px;font-size:14px">Pedido <strong>${codigo}</strong>. Lo reservamos hasta el ${esc(vence)}.</p>
            ${resumen(v)}
-           ${datosPago(config)}
+           ${datosPago(config, venta)}
            <p style="margin:12px 0 0;font-size:14px">Desde el link de abajo podés ver cómo va tu pedido.</p>
            ${envio ? '' : franja + dondeRetirar}`,
           ticket,

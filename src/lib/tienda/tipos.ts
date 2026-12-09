@@ -145,6 +145,8 @@ export type Catalogo = {
   acepta_codigos: boolean
   /** Medios de pago online de la sucursal (además de la transferencia). */
   pago_online: { mercadopago: boolean }
+  /** Porcentaje de descuento por pagar con transferencia, sobre los productos (0 = sin descuento). */
+  descuento_transferencia: number
   /** Días que se pueden elegir para retirar (vacío si la sucursal no ofrece franjas). */
   dias_retiro: Array<{ dia: string; etiqueta: string }>
 }
@@ -194,6 +196,13 @@ export type VentaPublica = {
   descuento: { monto: number; promo: string | null } | null
   /** Medios de pago online de la sucursal (el ticket muestra "Pagar con Mercado Pago"). */
   pago_online: { mercadopago: boolean }
+  /**
+   * Descuento por pagar con transferencia (ya restado de `total`). null si no hubo.
+   * Con Mercado Pago se paga `total_mercadopago` (sin este descuento).
+   */
+  descuento_transferencia: { porcentaje: number; monto: number } | null
+  /** Lo que cobra Mercado Pago: el total sin el descuento por transferencia. */
+  total_mercadopago: number
   /** Cómo se pagó (null mientras está pendiente). */
   pago_metodo: PagoMetodo | null
   /** Cuándo dijo que pasa a retirar ("Mié 10/12 · Tarde (16 a 20)"). */
@@ -309,6 +318,8 @@ export type TiendaConfig = {
   envio: DatosEnvio
   vencimiento_horas: number
   horario: HorarioVenta
+  /** Porcentaje de descuento por pagar con transferencia (0 = sin descuento). Solo lo cambia un socio. */
+  descuento_transferencia: number
 }
 
 /* ------------------------------------------------------------------ */
@@ -395,6 +406,9 @@ export type TiendaVentaRow = {
   pago_metodo?: PagoMetodo | null
   mp_preference_id?: string | null
   mp_payment_id?: string | null
+  // 20261211_tienda_descuento_transferencia.sql
+  descuento_transferencia?: Numerico
+  descuento_transferencia_pct?: number | null
   // 20261210_tienda_listo_franjas_envio.sql
   listo_at?: string | null
   listo_por?: string | null
@@ -454,6 +468,9 @@ export type VentaStaff = {
   descuento: number
   promo_nombre: string | null
   codigo_promo: string | null
+  /** Descuento por transferencia (ya restado del total) y su porcentaje. */
+  descuento_transferencia: number
+  descuento_transferencia_pct: number
   pago_metodo: PagoMetodo | null
   mp_payment_id: string | null
   retiro_franja: string | null

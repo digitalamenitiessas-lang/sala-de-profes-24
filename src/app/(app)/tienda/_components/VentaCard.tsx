@@ -225,6 +225,12 @@ export function VentaCard({ venta, esManager, ahora, onAccion }: Props) {
         </p>
       )}
 
+      {venta.descuento_transferencia > 0 && (
+        <p className="mx-4 mt-2 rounded-xl bg-[#e6f4ef] px-3 py-2 text-xs text-[#3d2c24]">
+          Descuento por transferencia ({venta.descuento_transferencia_pct} %): −{fmtPesos(venta.descuento_transferencia)}
+        </p>
+      )}
+
       {conEnvio && (
         <div className="mx-4 mt-2 rounded-xl bg-[#eaf2fb] px-3 py-2 text-xs text-[#3d2c24]">
           <p className="flex items-start gap-1.5 font-semibold">

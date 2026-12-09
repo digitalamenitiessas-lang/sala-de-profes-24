@@ -8,7 +8,7 @@ import { faltaMigracion, tiendaAdmin } from '@/lib/tienda/db'
 import { detalleError, errorInterno, errorPublico, jsonPublico } from '@/lib/tienda/respuestas'
 import { esCodigoError, type CrearVentaRespuesta, type ResultadoCrearVenta } from '@/lib/tienda/tipos'
 import { validarCrearVenta } from '@/lib/tienda/validar'
-import { aVentaPublica, cargarVenta, generarToken, nombreDePila, pesos } from '@/lib/tienda/ventas'
+import { aplicarDescuentoTransferencia, aVentaPublica, cargarVenta, generarToken, nombreDePila, pesos } from '@/lib/tienda/ventas'
 
 // ---------------------------------------------------------------------------
 // POST /api/tienda/publico/ventas — contrato v1 con la landing
@@ -94,6 +94,10 @@ export async function POST(request: Request) {
       }
       return errorPublico(r.codigo, r.error, { campo: r.campo })
     }
+
+    // La transferencia es el medio por defecto: el pedido nace con su descuento.
+    // Si después paga con Mercado Pago, se cobra el total sin descuento.
+    if (!r.repetida) await aplicarDescuentoTransferencia(admin, r.venta_id, config.descuento_transferencia)
 
     const cargada = await cargarVenta(admin, { id: r.venta_id })
     if (!cargada || cargada.items.length === 0) throw new Error(`venta ${r.codigo} creada pero no se pudo leer`)

@@ -41,6 +41,7 @@ export async function GET(request: Request) {
       promos: promos.promos,
       acepta_codigos: promos.acepta_codigos,
       pago_online: { mercadopago: mpConfigurado() },
+      descuento_transferencia: config.descuento_transferencia,
       dias_retiro: diasDeRetiro(config.retiro),
     }
     return jsonPublico(catalogo)

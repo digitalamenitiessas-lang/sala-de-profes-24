@@ -35,7 +35,11 @@ export const CONFIG_DEFAULT: TiendaConfig = {
   envio: { habilitado: false, costo: 0, zona: null, indicaciones: null, modo: 'fijo', costo_km: 0, radio_km: 0 },
   vencimiento_horas: 48,
   horario: { activo: false, dias: [0, 1, 2, 3, 4, 5, 6], desde: '09:00', hasta: '21:00' },
+  descuento_transferencia: 0,
 }
+
+/** Tope del descuento por transferencia (%). */
+export const DESCUENTO_TRANSFERENCIA_MAX = 50
 
 /** Tope de pesos por km y de radio de envío. */
 export const COSTO_KM_MAX = 50_000
@@ -213,6 +217,7 @@ export function normalizarConfig(value: unknown): TiendaConfig {
       typeof horas === 'number' && Number.isInteger(horas) && horas > 0
         ? Math.min(horas, VENCIMIENTO_MAX_HORAS)
         : CONFIG_DEFAULT.vencimiento_horas,
+    descuento_transferencia: Math.round(numeroEn(v.descuento_transferencia, 0, DESCUENTO_TRANSFERENCIA_MAX, 0)),
   }
 }
 
@@ -403,6 +408,18 @@ export function aplicarPatchConfig(actual: TiendaConfig, patch: unknown): Ok<Tie
       }
     }
     nueva.vencimiento_horas = h
+  }
+
+  if (p.descuento_transferencia !== undefined) {
+    const d = p.descuento_transferencia
+    if (typeof d !== 'number' || !Number.isInteger(d) || d < 0 || d > DESCUENTO_TRANSFERENCIA_MAX) {
+      return {
+        ok: false,
+        error: `El descuento por transferencia va de 0 a ${DESCUENTO_TRANSFERENCIA_MAX} %.`,
+        campo: 'config.descuento_transferencia',
+      }
+    }
+    nueva.descuento_transferencia = d
   }
 
   if (p.pago !== undefined) {
@@ -603,7 +620,14 @@ export function aplicarPatchConfig(actual: TiendaConfig, patch: unknown): Ok<Tie
 
 export const MENSAJE_SOLO_SOCIO_COBRO = 'Solo un socio puede cambiar los datos de cobro'
 
-export type CampoCobro = 'pago.alias' | 'pago.cbu' | 'pago.titular' | 'pago.banco' | 'pago.cuit' | 'whatsapp'
+export type CampoCobro =
+  | 'pago.alias'
+  | 'pago.cbu'
+  | 'pago.titular'
+  | 'pago.banco'
+  | 'pago.cuit'
+  | 'whatsapp'
+  | 'descuento_transferencia'
 
 const CAMPOS_COBRO: Record<CampoCobro, { etiqueta: string; leer: (c: TiendaConfig) => string | null }> = {
   'pago.alias': { etiqueta: 'alias', leer: (c) => c.pago.alias },
@@ -612,6 +636,10 @@ const CAMPOS_COBRO: Record<CampoCobro, { etiqueta: string; leer: (c: TiendaConfi
   'pago.banco': { etiqueta: 'banco', leer: (c) => c.pago.banco },
   'pago.cuit': { etiqueta: 'CUIT', leer: (c) => c.pago.cuit },
   whatsapp: { etiqueta: 'WhatsApp', leer: (c) => c.whatsapp },
+  descuento_transferencia: {
+    etiqueta: 'descuento por transferencia',
+    leer: (c) => `${c.descuento_transferencia} %`,
+  },
 }
 
 /**
@@ -627,7 +655,7 @@ export function camposCobroCambiados(antes: TiendaConfig, despues: TiendaConfig)
 
 /** true si cambia algo que no es dato de cobro: venta, mensaje, retiro u horas de reserva. */
 export function cambiaAlgoMasQueCobro(antes: TiendaConfig, despues: TiendaConfig): boolean {
-  const sinCobro = (c: TiendaConfig) => JSON.stringify({ ...c, pago: null, whatsapp: null })
+  const sinCobro = (c: TiendaConfig) => JSON.stringify({ ...c, pago: null, whatsapp: null, descuento_transferencia: null })
   return sinCobro(antes) !== sinCobro(despues)
 }
 
@@ -666,6 +694,9 @@ export function auditoriaCambioCobro(
       partes.push(`alias ${vacio(a.pago.alias)} → ${vacio(d.pago.alias)}`)
     } else if (k === 'pago.cbu') {
       partes.push(`CBU ${vacio(a.pago.cbu)} → ${vacio(d.pago.cbu)}`)
+    } else if (k === 'descuento_transferencia') {
+      partes.push(`descuento por transferencia ${antes.descuento_transferencia} % → ${despues.descuento_transferencia} %`)
+      metadata[k] = { antes: antes.descuento_transferencia, despues: despues.descuento_transferencia }
     } else {
       partes.push(CAMPOS_COBRO[k].etiqueta)
       metadata[k.replace('pago.', '')] = { antes: CAMPOS_COBRO[k].leer(antes), despues: CAMPOS_COBRO[k].leer(despues) }

@@ -6,7 +6,7 @@ import { avisarCliente } from './emails'
 import { detalleError } from './respuestas'
 import type { TiendaVentaRow } from './tipos'
 import { esUuid } from './validar'
-import { COLUMNAS_VENTA, nombreDePila, pesos } from './ventas'
+import { COLUMNAS_VENTA, nombreDePila, pesos, totalMercadoPago } from './ventas'
 
 // ---------------------------------------------------------------------------
 // Tienda web — cobro con Mercado Pago (Checkout Pro)
@@ -74,7 +74,8 @@ export async function crearPreferencia(
   venta: TiendaVentaRow,
   opts: { volverUrl: string; notificacionUrl: string; descripcion: string },
 ): Promise<{ id: string; url: string }> {
-  const total = Number(venta.total)
+  // Mercado Pago cobra el precio de lista: sin el descuento por transferencia.
+  const total = totalMercadoPago(venta)
   const pref = await mp<Preferencia>('/checkout/preferences', {
     method: 'POST',
     body: {
@@ -193,8 +194,14 @@ export async function aplicarPago(admin: TiendaDb, pago: PagoMp): Promise<Result
   const pagoId = String(pago.id)
   if (venta.mp_payment_id === pagoId) return 'ya_aplicado'
 
-  const total = Number(venta.total)
+  // Con MP se cobra el precio de lista (total + descuento por transferencia).
+  // Se acepta también el total con descuento (links creados antes del descuento).
+  const descTransf = Number(venta.descuento_transferencia ?? 0)
+  const totalConDescuento = Number(venta.total)
+  const lista = totalMercadoPago(venta)
   const cobrado = Number(pago.transaction_amount)
+  const pagoLista = descTransf > 0 && Math.abs(cobrado - lista) <= TOLERANCIA
+  const total = pagoLista ? lista : totalConDescuento
   const auditar = (accion: string, descripcion: string) =>
     logAudit(admin, {
       userId: null,
@@ -207,7 +214,7 @@ export async function aplicarPago(admin: TiendaDb, pago: PagoMp): Promise<Result
       metadata: { codigo: venta.codigo, mp_payment_id: pagoId, total, cobrado, estado: venta.estado },
     })
 
-  if (pago.currency_id !== 'ARS' || Math.abs(cobrado - total) > TOLERANCIA) {
+  if (pago.currency_id !== 'ARS' || (!pagoLista && Math.abs(cobrado - totalConDescuento) > TOLERANCIA)) {
     await auditar('tienda_mp_monto_distinto', `Mercado Pago cobró ${pesos(cobrado)} por la venta ${venta.codigo} (total ${pesos(total)}): revisar a mano`)
     await notifyEvent(admin, 'tienda_venta_pagada', {
       title: 'Revisar pago de Mercado Pago',
@@ -235,6 +242,8 @@ export async function aplicarPago(admin: TiendaDb, pago: PagoMp): Promise<Result
     pago_metodo: 'mercadopago',
     mp_payment_id: pagoId,
   }
+  // Pagó con MP el precio de lista: el pedido pierde el descuento por transferencia.
+  if (pagoLista) Object.assign(cambios, { total: lista, descuento_transferencia: 0, descuento_transferencia_pct: 0 })
   if (vencida) Object.assign(cambios, { cancelado_at: null, cancelado_por: null, motivo_cancelacion: null })
 
   const { data: movida, error: updErr } = await admin

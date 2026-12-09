@@ -190,6 +190,11 @@ export function aVentaPublica({ venta, items }: VentaConItems, config: TiendaCon
     },
     descuento: numero(venta.descuento) > 0 ? { monto: numero(venta.descuento), promo: venta.promo_nombre ?? null } : null,
     pago_online: { mercadopago: mpConfigurado() },
+    descuento_transferencia:
+      numero(venta.descuento_transferencia) > 0
+        ? { porcentaje: venta.descuento_transferencia_pct ?? 0, monto: numero(venta.descuento_transferencia) }
+        : null,
+    total_mercadopago: totalMercadoPago(venta),
     pago_metodo: venta.pago_metodo ?? null,
     retiro_franja: venta.retiro_franja ?? null,
     listo_at: venta.listo_at ?? null,
@@ -244,6 +249,8 @@ export function aVentaStaff(
     descuento: numero(venta.descuento),
     promo_nombre: venta.promo_nombre ?? null,
     codigo_promo: venta.codigo_promo ?? null,
+    descuento_transferencia: numero(venta.descuento_transferencia),
+    descuento_transferencia_pct: venta.descuento_transferencia_pct ?? 0,
     pago_metodo: venta.pago_metodo ?? null,
     mp_payment_id: venta.mp_payment_id ?? null,
     retiro_franja: venta.retiro_franja ?? null,
@@ -251,6 +258,60 @@ export function aVentaStaff(
     listo_por_nombre: quien(venta.listo_por ?? null),
     entrega_distancia_km: venta.entrega_distancia_km == null ? null : numero(venta.entrega_distancia_km),
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* Descuento por transferencia                                         */
+/* ------------------------------------------------------------------ */
+
+/** Lo que cobra Mercado Pago: el total sin el descuento por transferencia. */
+export function totalMercadoPago(venta: Pick<TiendaVentaRow, 'total' | 'descuento_transferencia'>): number {
+  return Math.round((numero(venta.total) + numero(venta.descuento_transferencia)) * 100) / 100
+}
+
+/**
+ * Pesos que se descuentan por pagar con transferencia: el porcentaje sobre los
+ * productos (ya con la promo restada; el envío no se descuenta), redondeado a
+ * pesos enteros.
+ */
+export function calcularDescuentoTransferencia(totalSinDescuento: number, costoEnvio: number, porcentaje: number): number {
+  const base = Math.max(0, totalSinDescuento - Math.max(0, costoEnvio))
+  if (porcentaje <= 0 || base <= 0) return 0
+  return Math.min(base, Math.round((base * porcentaje) / 100))
+}
+
+/**
+ * Aplica el descuento por transferencia a una venta recién creada. Idempotente:
+ * solo toca la venta si sigue pendiente y sin descuento. Si falla, la venta
+ * queda a precio de lista (se loguea y no se corta la compra).
+ */
+export async function aplicarDescuentoTransferencia(admin: TiendaDb, ventaId: string, porcentaje: number): Promise<void> {
+  if (porcentaje <= 0) return
+  const { data, error } = await admin
+    .from('tienda_ventas')
+    .select('total, costo_envio, descuento_transferencia, estado')
+    .eq('id', ventaId)
+    .maybeSingle()
+  if (error || !data) {
+    console.error('[tienda] descuento por transferencia: no se pudo leer la venta', error ? detalleError(error) : ventaId)
+    return
+  }
+  const v = data as { total: number | string; costo_envio: number | string | null; descuento_transferencia: number | string | null; estado: string }
+  if (v.estado !== 'pendiente_pago' || numero(v.descuento_transferencia) > 0) return
+  const total = numero(v.total)
+  const monto = calcularDescuentoTransferencia(total, numero(v.costo_envio), porcentaje)
+  if (monto <= 0) return
+  const { error: updErr } = await admin
+    .from('tienda_ventas')
+    .update({
+      total: Math.round((total - monto) * 100) / 100,
+      descuento_transferencia: monto,
+      descuento_transferencia_pct: porcentaje,
+    })
+    .eq('id', ventaId)
+    .eq('estado', 'pendiente_pago')
+    .eq('descuento_transferencia', 0)
+  if (updErr) console.error('[tienda] descuento por transferencia: no se pudo aplicar', detalleError(updErr))
 }
 
 /** "$ 9.500" para textos del servidor (push, auditoría). */

@@ -43,6 +43,7 @@ function Formulario({ datos, onGuardado }: { datos: RespuestaConfigStaff; onGuar
   const [horario, setHorario] = useState(c.retiro.horario ?? '')
   const [indicaciones, setIndicaciones] = useState(c.retiro.indicaciones ?? '')
   const [horas, setHoras] = useState(String(c.vencimiento_horas))
+  const [descTransf, setDescTransf] = useState(String(c.descuento_transferencia))
   const [envioActivo, setEnvioActivo] = useState(c.envio.habilitado)
   const [envioCosto, setEnvioCosto] = useState(c.envio.costo > 0 ? String(c.envio.costo) : '')
   const [envioZona, setEnvioZona] = useState(c.envio.zona ?? '')
@@ -61,7 +62,7 @@ function Formulario({ datos, onGuardado }: { datos: RespuestaConfigStaff; onGuar
     c.pago.banco ?? '', c.pago.cuit ?? '', c.whatsapp ?? '', c.retiro.direccion ?? '', c.retiro.horario ?? '', c.retiro.indicaciones ?? '',
     String(c.vencimiento_horas), c.envio.habilitado, c.envio.costo > 0 ? String(c.envio.costo) : '', c.envio.zona ?? '',
     c.envio.indicaciones ?? '', c.envio.modo, c.envio.costo_km > 0 ? String(c.envio.costo_km) : '', c.envio.radio_km > 0 ? String(c.envio.radio_km) : '',
-    c.retiro.franjas.join('\n'), String(c.retiro.dias_franja), c.horario.activo, c.horario.dias, c.horario.desde, c.horario.hasta]))
+    c.retiro.franjas.join('\n'), String(c.retiro.dias_franja), c.horario.activo, c.horario.dias, c.horario.desde, c.horario.hasta, String(c.descuento_transferencia)]))
   const [error, setError] = useState<string | null>(null)
 
   async function guardar() {
@@ -82,6 +83,11 @@ function Formulario({ datos, onGuardado }: { datos: RespuestaConfigStaff; onGuar
       setError('Revisá hasta cuántos km llegan los envíos.')
       return
     }
+    const descTransfNum = descTransf.trim() === '' ? 0 : Number(descTransf)
+    if (!Number.isInteger(descTransfNum) || descTransfNum < 0 || descTransfNum > 50) {
+      setError('El descuento por transferencia va de 0 a 50 % (número entero).')
+      return
+    }
     const body: ConfigPatchBody = {
       config: {
         venta_habilitada: ventaHabilitada,
@@ -97,6 +103,7 @@ function Formulario({ datos, onGuardado }: { datos: RespuestaConfigStaff; onGuar
                 cuit: cuit.trim() || null,
               },
               whatsapp: whatsapp.trim() || null,
+              descuento_transferencia: descTransfNum,
             }
           : {}),
         retiro: {
@@ -161,7 +168,7 @@ function Formulario({ datos, onGuardado }: { datos: RespuestaConfigStaff; onGuar
   const diasTexto = horarioDias.length === 7 ? 'todos los días' : horarioDias.map((d) => DIAS[d]).join(', ') || 'ningún día'
   const cambios = JSON.stringify([ventaHabilitada, mensaje, alias, cbu, titular, banco, cuit, whatsapp, direccion, horario, indicaciones, horas,
     envioActivo, envioCosto, envioZona, envioIndicaciones, envioModo, envioCostoKm, envioRadio, franjas, diasFranja,
-    horarioActivo, horarioDias, horarioDesde, horarioHasta]) !== inicial
+    horarioActivo, horarioDias, horarioDesde, horarioHasta, descTransf]) !== inicial
 
   return (
     <form
@@ -239,7 +246,7 @@ function Formulario({ datos, onGuardado }: { datos: RespuestaConfigStaff; onGuar
 
       <Seccion
         titulo="Dónde transfieren"
-        resumen={alias.trim() ? `Alias ${alias.trim()}${titular.trim() ? ` · ${titular.trim()}` : ''}` : cbu.trim() ? `CBU ${cbu.trim()}` : 'Sin cargar: no se puede activar la venta'}
+        resumen={`${alias.trim() ? `Alias ${alias.trim()}${titular.trim() ? ` · ${titular.trim()}` : ''}` : cbu.trim() ? `CBU ${cbu.trim()}` : 'Sin cargar: no se puede activar la venta'}${Number(descTransf) > 0 ? ` · ${Number(descTransf)} % off por transferencia` : ''}`}
         alerta={!alias.trim() && !cbu.trim()}
         que="La cuenta a la que el cliente transfiere. Aparece en su ticket después de hacer el pedido, para copiarla con un toque."
         vista={
@@ -250,6 +257,9 @@ function Formulario({ datos, onGuardado }: { datos: RespuestaConfigStaff; onGuar
               <p className="text-xs text-[#5a5047]">{[titular.trim(), banco.trim()].filter(Boolean).join(' · ')}</p>
             )}
             <p className="mt-2 text-xs font-bold uppercase tracking-wide text-[#b23121]">Paso 2 · Transferí exactamente el total</p>
+            {Number(descTransf) > 0 && (
+              <p className="mt-1 text-xs font-semibold text-[#006d5a]">Pagando por transferencia: {Number(descTransf)} % menos en los productos.</p>
+            )}
           </div>
         }
       >
@@ -281,6 +291,14 @@ function Formulario({ datos, onGuardado }: { datos: RespuestaConfigStaff; onGuar
               {(id) => <input id={id} value={cuit} onChange={(e) => setCuit(e.target.value)} inputMode="numeric" {...cobro()} />}
             </Campo>
           </div>
+          <Campo
+            label="Descuento por transferencia (%)"
+            ayuda="Se descuenta de los productos (no del envío). Con Mercado Pago se cobra el precio sin descuento. 0 = sin descuento."
+          >
+            {(id) => (
+              <input id={id} type="number" inputMode="numeric" min={0} max={50} step={1} value={descTransf} onChange={(e) => setDescTransf(e.target.value)} {...cobro('10')} />
+            )}
+          </Campo>
         </div>
       </Seccion>
 
