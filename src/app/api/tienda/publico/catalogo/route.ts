@@ -30,6 +30,7 @@ export async function GET(request: Request) {
       // Fuera del horario de venta la web se pausa sola y avisa cuándo vuelve.
       venta_habilitada: abierta,
       mensaje: config.venta_habilitada && !abierta ? textoHorario(config.horario) : config.mensaje,
+      fuera_de_horario: config.venta_habilitada && !abierta,
       // Los dados de baja no se publican (las ventas viejas los siguen nombrando)
       productos: filas.filter((f) => f.activo !== false).map(aProductoPublico),
       pago: config.pago,

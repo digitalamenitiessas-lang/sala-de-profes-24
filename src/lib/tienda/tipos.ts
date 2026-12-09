@@ -129,6 +129,8 @@ export type Catalogo = {
   venta_habilitada: boolean
   /** Aviso opcional para mostrar arriba del formulario. */
   mensaje: string | null
+  /** La venta está activa pero ahora está fuera del horario de la web (mensaje = horario). */
+  fuera_de_horario: boolean
   productos: Producto[]
   pago: DatosPago
   /** Formato internacional, solo dígitos (10 a 15): 549381XXXXXXX */
