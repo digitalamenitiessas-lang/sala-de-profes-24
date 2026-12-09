@@ -12,7 +12,7 @@
 // ---------------------------------------------------------------------------
 
 import { useEffect, useRef, useState } from 'react'
-import useSWR from 'swr'
+import useSWR, { mutate as mutateSWR } from 'swr'
 import { toast } from 'sonner'
 import { Lock, Settings2, ShoppingBag, Tag, AlertTriangle, RefreshCw, Search, BarChart3, Package, ExternalLink } from 'lucide-react'
 import { playSchoolBell } from '@/lib/sounds'
@@ -86,6 +86,35 @@ const PANELES: { key: Panel; label: string; titulo: string; icono: typeof Packag
 /** Qué ve hoy el cliente en la web: vendiendo, pausada o fuera de horario. */
 function EstadoTiendaWeb({ onAjustes }: { onAjustes: () => void }) {
   const { data } = useSWR<RespuestaConfigStaff>('/api/tienda/config', apiFetcher, { revalidateOnFocus: false })
+  const [activando, setActivando] = useState(false)
+
+  // Activa la venta de una. Si falta algo (alias, WhatsApp…), avisa qué y abre Ajustes.
+  async function activar() {
+    if (activando) return
+    setActivando(true)
+    try {
+      const res = await fetch('/api/tienda/config', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ config: { venta_habilitada: true } }),
+      })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        toast.error('No se pudo activar la venta web', {
+          description: json.error ?? 'Revisá los Ajustes de la tienda.',
+        })
+        onAjustes()
+        return
+      }
+      await mutateSWR('/api/tienda/config', json as RespuestaConfigStaff, { revalidate: false })
+      successToast('Venta web activada', 'Los clientes ya pueden comprar.')
+    } catch (err) {
+      errorToast('No se pudo activar la venta web', err)
+    } finally {
+      setActivando(false)
+    }
+  }
+
   if (!data?.web) return null
   const { estado, url, horario } = data.web
   const ui =
@@ -102,8 +131,13 @@ function EstadoTiendaWeb({ onAjustes }: { onAjustes: () => void }) {
         {ui.sub && <p className="text-[11px] text-[#7d6c64]">{ui.sub}</p>}
       </div>
       {estado === 'pausada' ? (
-        <button type="button" onClick={onAjustes} className="flex h-10 shrink-0 items-center rounded-xl bg-white px-3 text-xs font-semibold text-[#3d2c24] ring-1 ring-[#ebe6df] active:scale-95">
-          Activar
+        <button
+          type="button"
+          onClick={() => void activar()}
+          aria-busy={activando || undefined}
+          className="flex h-10 shrink-0 items-center rounded-xl bg-white px-3 text-xs font-semibold text-[#3d2c24] ring-1 ring-[#ebe6df] active:scale-95"
+        >
+          {activando ? 'Activando…' : 'Activar'}
         </button>
       ) : (
         <a href={url} target="_blank" rel="noreferrer" className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-white px-3 text-xs font-semibold text-[#006d5a] ring-1 ring-[#ebe6df] active:scale-95">
