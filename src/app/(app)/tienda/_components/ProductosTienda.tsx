@@ -30,6 +30,8 @@ type Form = {
   disponible: boolean
   max: string
   activo: boolean
+  /** Id del producto de Fudo vinculado ('' = sin vincular). */
+  fudo: string
 }
 
 function aForm(p: ProductoStaff): Form {
@@ -41,6 +43,7 @@ function aForm(p: ProductoStaff): Form {
     disponible: p.disponible,
     max: String(p.max_por_pedido),
     activo: p.activo,
+    fudo: p.fudo_product_id ?? '',
   }
 }
 
@@ -287,8 +290,9 @@ function Editor({
     const form = { ...formActual, ...extra }
     const precioForm = parsePesos(form.precio)
     if (form.nombre.trim().length < 2) return setError('Poné el nombre del producto.')
-    if (precioForm === null) return setError('Revisá el precio: solo números, por ejemplo 9500.')
-    if (form.disponible && !(precioForm > 0)) return setError('Poné el precio antes de marcar que hay stock.')
+    const conFudo = Boolean(form.fudo)
+    if (!conFudo && precioForm === null) return setError('Revisá el precio: solo números, por ejemplo 9500.')
+    if (!conFudo && form.disponible && !((precioForm ?? 0) > 0)) return setError('Poné el precio antes de marcar que hay stock.')
     setGuardando(true)
     try {
       const res = await fetch(CLAVE_CONFIG, {
@@ -299,7 +303,9 @@ function Editor({
             {
               id: producto.id,
               nombre: form.nombre.trim(),
-              precio: precioForm,
+              // Vinculado a Fudo: el precio lo pone Fudo.
+              ...(conFudo ? {} : { precio: precioForm }),
+              fudo_product_id: form.fudo || null,
               disponible: form.disponible,
               max_por_pedido: Number(form.max),
               descripcion: form.descripcion.trim() || null,
@@ -390,12 +396,25 @@ function Editor({
         <Campo label="Presentación" ayuda='Ej.: "250 g", "Para 2".'>
           {(id) => <input id={id} value={form.presentacion} onChange={(e) => set({ presentacion: e.target.value })} maxLength={40} className={INPUT} />}
         </Campo>
-        <Campo label="Precio" ayuda={precio && precio > 0 ? fmtPesos(precio) : 'Solo números'}>
+        <Campo label="Precio" ayuda={form.fudo ? 'Lo pone Fudo' : precio && precio > 0 ? fmtPesos(precio) : 'Solo números'}>
           {(id) => (
-            <input id={id} inputMode="decimal" value={form.precio} onChange={(e) => set({ precio: e.target.value })} placeholder="9500" className={cn(INPUT, 'tabular-nums')} />
+            <input
+              id={id}
+              inputMode="decimal"
+              value={form.precio}
+              onChange={(e) => set({ precio: e.target.value })}
+              placeholder="9500"
+              readOnly={Boolean(form.fudo)}
+              className={cn(INPUT, 'tabular-nums', form.fudo && 'bg-[#faf8f5] text-[#7d6c64]')}
+            />
           )}
         </Campo>
       </div>
+      <VinculoFudo
+        fudoId={form.fudo}
+        actual={producto.fudo_product_id === form.fudo ? producto.fudo : null}
+        onElegir={(p) => set(p ? { fudo: p.id, precio: String(p.precio) } : { fudo: '' })}
+      />
       <Campo label="Descripción" ayuda={`${form.descripcion.length}/300 · Sale debajo del nombre.`}>
         {(id) => (
           <textarea
@@ -652,7 +671,10 @@ export function ProductosTienda() {
                     {p.nombre}
                     {p.presentacion && <span className="font-normal text-[#7d6c64]"> · {p.presentacion}</span>}
                   </span>
-                  <span className="block text-xs tabular-nums text-[#7d6c64]">{p.precio > 0 ? fmtPesos(p.precio) : 'Sin precio'}</span>
+                  <span className="block text-xs tabular-nums text-[#7d6c64]">
+                    {p.precio > 0 ? fmtPesos(p.precio) : 'Sin precio'}
+                    {p.fudo && p.fudo.stock !== null && ` · Stock en Fudo: ${p.fudo.stock}`}
+                  </span>
                   <span className="mt-1 flex flex-wrap gap-1">
                     <Chip p={p} />
                     {!p.con_opciones && !p.imagen_url && (
@@ -688,6 +710,118 @@ export function ProductosTienda() {
           successToast('Producto creado', 'Sumale foto y descripción, y mirá cómo queda.')
         }}
       />
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Vínculo con Fudo: precio y stock salen de Fudo                      */
+/* ------------------------------------------------------------------ */
+
+type ProductoFudoUI = { id: string; nombre: string; precio: number; stock: number | null }
+
+function VinculoFudo({
+  fudoId,
+  actual,
+  onElegir,
+}: {
+  fudoId: string
+  actual: { nombre: string; precio: number; stock: number | null } | null
+  onElegir: (p: ProductoFudoUI | null) => void
+}) {
+  const [buscar, setBuscar] = useState('')
+  const [resultados, setResultados] = useState<ProductoFudoUI[] | null>(null)
+  const [elegido, setElegido] = useState<ProductoFudoUI | null>(null)
+  const [cargando, setCargando] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const mostrado = fudoId ? (elegido && elegido.id === fudoId ? elegido : actual ? { id: fudoId, ...actual } : null) : null
+
+  async function consultar() {
+    setCargando(true)
+    setError(null)
+    try {
+      const res = await fetch(`/api/tienda/productos/fudo?buscar=${encodeURIComponent(buscar.trim())}`)
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) return setError(json.error ?? 'No pudimos consultar Fudo.')
+      setResultados((json.productos ?? []) as ProductoFudoUI[])
+    } catch {
+      setError('No pudimos consultar Fudo. Revisá la conexión.')
+    } finally {
+      setCargando(false)
+    }
+  }
+
+  return (
+    <div className="rounded-xl bg-white p-3 ring-1 ring-[#ebe6df]">
+      <p className="text-xs font-semibold text-[#3d2c24]">Stock y precio desde Fudo</p>
+      {fudoId ? (
+        <div className="mt-2 flex items-start justify-between gap-2">
+          <div className="min-w-0 text-xs text-[#3d2c24]">
+            <p className="font-semibold">{mostrado?.nombre ?? `Producto de Fudo #${fudoId}`}</p>
+            <p className="text-[#7d6c64]">
+              {mostrado ? `${fmtPesos(mostrado.precio)} · ${mostrado.stock === null ? 'Fudo no controla su stock' : `Stock: ${mostrado.stock}`}` : 'Se actualiza al guardar.'}
+            </p>
+            <p className="mt-1 text-[11px] text-[#7d6c64]">
+              La web usa este precio y este stock. Cada venta web cobrada se descuenta en Fudo.
+            </p>
+          </div>
+          <button type="button" onClick={() => onElegir(null)} className="h-9 shrink-0 rounded-lg px-2 text-xs font-semibold text-[#b23121]">
+            Desvincular
+          </button>
+        </div>
+      ) : (
+        <>
+          <p className="mt-1 text-[11px] text-[#7d6c64]">
+            Vinculalo al producto de Fudo para que el precio y el stock sean los mismos en todos lados.
+          </p>
+          <div className="mt-2 flex gap-2">
+            <input
+              value={buscar}
+              onChange={(e) => setBuscar(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  void consultar()
+                }
+              }}
+              placeholder="Ej.: cuarto de café"
+              className={cn(INPUT, 'flex-1')}
+            />
+            <button
+              type="button"
+              onClick={() => void consultar()}
+              disabled={cargando}
+              className="h-11 shrink-0 rounded-xl bg-[#3d2c24] px-3 text-xs font-semibold text-white disabled:opacity-50"
+            >
+              {cargando ? 'Buscando…' : 'Buscar en Fudo'}
+            </button>
+          </div>
+          {error && <p className="mt-1 text-xs font-semibold text-[#b23121]">{error}</p>}
+          {resultados && (
+            <ul className="mt-2 max-h-56 divide-y divide-[#ebe6df] overflow-y-auto rounded-lg ring-1 ring-[#ebe6df]">
+              {resultados.length === 0 && <li className="p-2 text-xs text-[#7d6c64]">No encontramos productos con ese nombre.</li>}
+              {resultados.map((r) => (
+                <li key={r.id}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setElegido(r)
+                      setResultados(null)
+                      onElegir(r)
+                    }}
+                    className="flex w-full items-center justify-between gap-2 p-2 text-left text-xs"
+                  >
+                    <span className="min-w-0 truncate font-semibold text-[#3d2c24]">{r.nombre}</span>
+                    <span className="shrink-0 tabular-nums text-[#7d6c64]">
+                      {fmtPesos(r.precio)} · {r.stock === null ? 'sin control de stock' : `stock ${r.stock}`}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
     </div>
   )
 }

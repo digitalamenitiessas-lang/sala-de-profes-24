@@ -18,6 +18,7 @@ import {
   validarPatchProductos,
 } from '@/lib/tienda/config'
 import { estadoWeb } from '@/lib/tienda/web'
+import { aplicarFudo, leerProductoFudo } from '@/lib/tienda/fudo-stock'
 import { faltaMigracion, MENSAJE_FALTA_MIGRACION, tiendaAdmin, type TiendaDb } from '@/lib/tienda/db'
 import { detalleError } from '@/lib/tienda/respuestas'
 import type { RespuestaConfigStaff } from '@/lib/tienda/tipos'
@@ -37,11 +38,25 @@ export const dynamic = 'force-dynamic'
 const ROLES = ['socio', 'encargado'] as const
 
 async function armarRespuesta(admin: TiendaDb, role: string): Promise<RespuestaConfigStaff> {
-  const [config, productos] = await Promise.all([leerConfig(admin), leerProductos(admin)])
+  const [config, filas] = await Promise.all([leerConfig(admin), leerProductos(admin)])
+  // Los vinculados a Fudo muestran el precio y el stock de Fudo (y el precio se copia).
+  const conFudo = await aplicarFudo(admin, filas)
+  const productos = await Promise.all(
+    filas.map(async (fila, i) => {
+      const base = aProductoStaff(fila)
+      if (!fila.fudo_product_id) return base
+      const p = await leerProductoFudo(fila.fudo_product_id)
+      return {
+        ...base,
+        precio: Number(conFudo[i].precio) || base.precio,
+        fudo: p ? { nombre: p.nombre, precio: p.precio, stock: p.stock } : null,
+      }
+    }),
+  )
   return {
     config,
     web: estadoWeb(config),
-    productos: productos.map(aProductoStaff),
+    productos,
     prefijo: prefijoCodigo(),
     secreto_configurado: tiendaSecretoConfigurado(),
     mercadopago: {

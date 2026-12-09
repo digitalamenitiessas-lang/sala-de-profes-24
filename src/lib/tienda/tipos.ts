@@ -345,6 +345,8 @@ export type TiendaProductoRow = {
   // 20261208_tienda_productos_promos.sql
   imagen_url?: string | null
   activo?: boolean
+  // 20261212_tienda_stock_fudo.sql: producto de Fudo del que salen precio y stock
+  fudo_product_id?: string | null
 }
 
 export type TiendaPromoRow = {
@@ -509,6 +511,10 @@ export type ProductoStaff = {
   activo: boolean
   /** Tiene opciones (como la molienda del café). */
   con_opciones: boolean
+  /** Producto de Fudo del que salen precio y stock (null = precio y stock a mano). */
+  fudo_product_id: string | null
+  /** Lo que dice Fudo ahora (null si no está vinculado o Fudo no respondió). */
+  fudo: { nombre: string; precio: number; stock: number | null } | null
 }
 
 /** Promo como la ve el equipo (incluye las de código y las vencidas). */

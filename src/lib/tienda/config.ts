@@ -314,6 +314,8 @@ export function aProductoStaff(row: TiendaProductoRow): ProductoStaff {
     imagen_url: row.imagen_url ?? null,
     activo: row.activo !== false,
     con_opciones: normalizarOpciones(row.opciones).length > 0,
+    fudo_product_id: row.fudo_product_id ?? null,
+    fudo: null,
   }
 }
 
@@ -710,6 +712,7 @@ export type CambioProducto = {
   cambios: Partial<Pick<TiendaProductoRow, 'nombre' | 'descripcion' | 'presentacion' | 'disponible' | 'max_por_pedido'>> & {
     precio?: number
     activo?: boolean
+    fudo_product_id?: string | null
   }
 }
 
@@ -773,6 +776,14 @@ export function validarPatchProductos(
       if (p.activo !== (actual.activo !== false)) cambios.activo = p.activo
     }
 
+    if (p.fudo_product_id !== undefined) {
+      const f = p.fudo_product_id
+      if (f !== null && (typeof f !== 'string' || !/^\d{1,12}$/.test(f))) {
+        return { ok: false, error: 'Producto de Fudo inválido.', campo: `${base}.fudo_product_id` }
+      }
+      if (f !== (actual.fudo_product_id ?? null)) cambios.fudo_product_id = f
+    }
+
     if (p.max_por_pedido !== undefined) {
       const m = p.max_por_pedido
       if (typeof m !== 'number' || !Number.isInteger(m) || m < 1 || m > 20) {
@@ -783,7 +794,8 @@ export function validarPatchProductos(
 
     const precioFinal = cambios.precio ?? Number(actual.precio)
     const disponibleFinal = cambios.disponible ?? actual.disponible
-    if (disponibleFinal && !(precioFinal > 0)) {
+    const conFudo = (cambios.fudo_product_id !== undefined ? cambios.fudo_product_id : actual.fudo_product_id) ?? null
+    if (disponibleFinal && !(precioFinal > 0) && !conFudo) {
       return {
         ok: false,
         error: `Poné un precio a "${cambios.nombre ?? actual.nombre}" antes de marcarlo disponible.`,

@@ -3,6 +3,7 @@ import { aProductoPublico, dentroDeHorario, diasDeRetiro, leerConfig, textoHorar
 import { faltaMigracion, tiendaAdmin } from '@/lib/tienda/db'
 import { mpConfigurado } from '@/lib/tienda/mercadopago'
 import { detalleError, errorInterno, jsonPublico } from '@/lib/tienda/respuestas'
+import { aplicarFudo } from '@/lib/tienda/fudo-stock'
 import { CONTRATO_VERSION, type Catalogo } from '@/lib/tienda/tipos'
 
 // ---------------------------------------------------------------------------
@@ -22,7 +23,12 @@ export async function GET(request: Request) {
 
   try {
     const admin = tiendaAdmin()
-    const [config, filas, promos] = await Promise.all([leerConfig(admin), leerProductos(admin), promosParaCatalogo(admin)])
+    const [config, filas, promos] = await Promise.all([
+      leerConfig(admin),
+      // Precio y stock de Fudo para los productos vinculados.
+      leerProductos(admin).then((f) => aplicarFudo(admin, f)),
+      promosParaCatalogo(admin),
+    ])
 
     const abierta = config.venta_habilitada && dentroDeHorario(config.horario)
     const catalogo: Catalogo = {

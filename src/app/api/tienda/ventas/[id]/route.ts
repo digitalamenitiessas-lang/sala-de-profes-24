@@ -7,6 +7,7 @@ import { avisarCliente } from '@/lib/tienda/emails'
 import { detalleError } from '@/lib/tienda/respuestas'
 import type { EstadoVenta, TiendaVentaRow } from '@/lib/tienda/tipos'
 import { esUuid } from '@/lib/tienda/validar'
+import { moverStockVenta } from '@/lib/tienda/fudo-stock'
 import { aVentaStaff, cargarVenta, COLUMNAS_VENTA, nombresDePerfiles, pesos } from '@/lib/tienda/ventas'
 
 // ---------------------------------------------------------------------------
@@ -194,6 +195,10 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
         { status: 409 },
       )
     }
+
+    // Stock de Fudo: sale al cobrarse y vuelve si se cancela una venta ya cobrada.
+    if (destino === 'pagado') await moverStockVenta(admin, id, 'descontar')
+    else if (destino === 'cancelado' && actual.estado !== 'pendiente_pago') await moverStockVenta(admin, id, 'devolver')
 
     const [cargada, perfil] = await Promise.all([
       cargarVenta(admin, { id }),

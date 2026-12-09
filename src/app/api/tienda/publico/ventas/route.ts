@@ -1,7 +1,8 @@
 import { after } from 'next/server'
 import { notifyEvent } from '@/lib/push/notify-event'
 import { protegerRutaPublica } from '@/lib/tienda/auth'
-import { dentroDeHorario, leerConfig, prefijoCodigo, textoFranja, textoHorario } from '@/lib/tienda/config'
+import { dentroDeHorario, leerConfig, leerProductos, prefijoCodigo, textoFranja, textoHorario } from '@/lib/tienda/config'
+import { aplicarFudo, faltaStockFudo } from '@/lib/tienda/fudo-stock'
 import { avisarCliente } from '@/lib/tienda/emails'
 import { cotizarEnvio } from '@/lib/tienda/geo'
 import { faltaMigracion, tiendaAdmin } from '@/lib/tienda/db'
@@ -75,6 +76,15 @@ export async function POST(request: Request) {
       if (!cot.ok) return errorPublico('datos_invalidos', cot.error, { campo: 'entrega.direccion' })
       pVenta.entrega = { ...pedido.entrega, costo_calculado: cot.costo, distancia_km: cot.distancia_km }
     }
+
+    // Productos vinculados a Fudo: precio al día (la base calcula con el guardado)
+    // y que haya stock para lo pedido.
+    await aplicarFudo(admin, await leerProductos(admin))
+    const faltante = await faltaStockFudo(
+      admin,
+      pedido.items.map((i) => ({ producto_id: i.producto_id, cantidad: i.cantidad })),
+    )
+    if (faltante) return errorPublico('datos_invalidos', faltante, { campo: 'items' })
 
     // tienda_crear_venta_v2 (20261208_tienda_productos_promos.sql) suma el envío
     // y aplica la mejor promo (o el código del cliente), todo con precios de esta base.

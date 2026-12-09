@@ -3,6 +3,7 @@ import { logAudit } from '@/lib/audit'
 import { notifyEvent } from '@/lib/push/notify-event'
 import type { TiendaDb } from './db'
 import { avisarCliente } from './emails'
+import { moverStockVenta } from './fudo-stock'
 import { detalleError } from './respuestas'
 import type { TiendaVentaRow } from './tipos'
 import { esUuid } from './validar'
@@ -259,6 +260,9 @@ export async function aplicarPago(admin: TiendaDb, pago: PagoMp): Promise<Result
     throw updErr
   }
   if (!movida) return 'ya_aplicado'
+
+  // Pagada: sale del stock de Fudo (los productos vinculados).
+  await moverStockVenta(admin, venta.id, 'descontar')
 
   await auditar('tienda_venta_pagado', `Venta web ${venta.codigo} (${pesos(total)}) pagada con Mercado Pago${vencida ? ' (había vencido)' : ''}`)
   await notifyEvent(admin, 'tienda_venta_pagada', {
