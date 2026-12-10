@@ -12,7 +12,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Settings, LogOut, ChevronDown, ChevronLeft } from 'lucide-react'
+import { Settings, LogOut, ChevronDown, ChevronLeft, Users } from 'lucide-react'
 import { ROLES } from '@/lib/constants'
 import { useState, useEffect } from 'react'
 import { signOutBrowserSession } from '@/lib/push/client'
@@ -152,6 +152,10 @@ export function TopBar() {
                   <Settings className="size-4" />
                   Configuración
                 </a>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={handleLogout} className="flex w-full items-center gap-2">
+                <Users className="size-4" />
+                Cambiar de usuario
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem asChild>

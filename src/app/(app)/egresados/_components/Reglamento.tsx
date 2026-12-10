@@ -7,6 +7,7 @@ import { errorToast, successToast } from '@/lib/toast-helpers'
 import type { PanelEgresados } from '@/lib/egresados/tipos'
 import { Campo, INPUT, Seccion } from '../../tienda/_components/campos'
 import { fmtFechaHora, postJson } from './util'
+import { usePregunta } from './Pregunta'
 
 type Central = Extract<PanelEgresados, { modo: 'central' }>
 
@@ -39,6 +40,7 @@ export function Reglamento({ data, esSocio, onCambio }: { data: Central; esSocio
   const [titulo, setTitulo] = useState(r?.titulo ?? TITULO_BORRADOR)
   const [texto, setTexto] = useState(r?.texto ?? BORRADOR)
   const [guardando, setGuardando] = useState(false)
+  const { preguntar, ventana } = usePregunta()
   const [config, setConfig] = useState(data.config)
   const cambio = !r || titulo.trim() !== r.titulo || texto.trim() !== r.texto
   const aceptaron = r ? data.lista.filter((e) => e.reglamento_version === r.version).length : 0
@@ -46,10 +48,15 @@ export function Reglamento({ data, esSocio, onCambio }: { data: Central; esSocio
   const tieneBorrador = texto.includes('BORRADOR')
 
   async function publicar() {
-    const aviso = r
-      ? `Se publica la versión ${r.version + 1}. Todos tienen que volver a aceptarla antes de usar la libreta. ¿Seguir?`
-      : 'Se publica la versión 1. Desde ahora, quien entre a su libreta la tiene que aceptar. ¿Seguir?'
-    if (!window.confirm(aviso)) return
+    const si = await preguntar({
+      titulo: `¿Publicar la versión ${r ? r.version + 1 : 1}?`,
+      descripcion: r
+        ? 'Todos tienen que volver a aceptarla antes de usar la libreta.'
+        : 'Desde ahora, quien entre a su libreta la tiene que aceptar y firmar.',
+      confirmar: 'Publicar',
+      variante: r ? 'aviso' : 'normal',
+    })
+    if (si === null) return
     setGuardando(true)
     try {
       const x = await postJson<{ version: number }>('/api/egresados', { accion: 'reglamento', titulo, texto })
@@ -156,6 +163,7 @@ export function Reglamento({ data, esSocio, onCambio }: { data: Central; esSocio
           </button>
         </Seccion>
       )}
+      {ventana}
     </div>
   )
 }

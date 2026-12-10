@@ -1,16 +1,49 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import Image from 'next/image'
 import { createClient } from '@/lib/supabase/client'
 import { toast } from 'sonner'
-import { Coffee, Lock, Mail, Loader2, ArrowLeft, Eye, EyeOff } from 'lucide-react'
+import { Coffee, Lock, Mail, Loader2, ArrowLeft, Eye, EyeOff, X } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { motion, AnimatePresence } from 'framer-motion'
 import { signOutBrowserSession } from '@/lib/push/client'
+
+/**
+ * Cuentas que ya entraron en este equipo (solo email y nombre, nunca la contraseña).
+ * En la tableta compartida de la caja, cambiar de persona es un toque + la contraseña.
+ */
+type Cuenta = { email: string; nombre: string }
+const CLAVE_CUENTAS = 'sdp_cuentas'
+const MAX_CUENTAS = 6
+
+function leerCuentas(): Cuenta[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(CLAVE_CUENTAS) ?? '[]')
+    return Array.isArray(v) ? v.filter((c) => typeof c?.email === 'string').slice(0, MAX_CUENTAS) : []
+  } catch {
+    return []
+  }
+}
+
+function guardarCuentas(lista: Cuenta[]) {
+  try {
+    localStorage.setItem(CLAVE_CUENTAS, JSON.stringify(lista.slice(0, MAX_CUENTAS)))
+  } catch {}
+}
+
+function iniciales(c: Cuenta): string {
+  const base = c.nombre || c.email.split('@')[0]
+  return base
+    .split(/[\s._-]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]!.toUpperCase())
+    .join('')
+}
 
 export default function LoginPage() {
   const router = useRouter()
@@ -19,6 +52,26 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false)
   const [verClave, setVerClave] = useState(false)
   const [errorLogin, setErrorLogin] = useState<string | null>(null)
+  const [cuentas, setCuentas] = useState<Cuenta[]>([])
+  const claveRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    setTimeout(() => setCuentas(leerCuentas()), 0)
+  }, [])
+
+  function elegirCuenta(c: Cuenta) {
+    setEmail(c.email)
+    setPassword('')
+    setErrorLogin(null)
+    setTimeout(() => claveRef.current?.focus(), 0)
+  }
+
+  function olvidarCuenta(c: Cuenta) {
+    const nuevas = cuentas.filter((x) => x.email !== c.email)
+    setCuentas(nuevas)
+    guardarCuentas(nuevas)
+    if (email === c.email) setEmail('')
+  }
   const [showSplash, setShowSplash] = useState(() => {
     if (typeof window === 'undefined') return true
     return !sessionStorage.getItem('splash-shown')
@@ -97,9 +150,10 @@ export default function LoginPage() {
 
     try {
       const supabase = createClient()
-      const { error } = await supabase.auth.signInWithPassword({
+      const correo = email.trim().toLowerCase()
+      const { data, error } = await supabase.auth.signInWithPassword({
         // El teclado del celular a veces agrega un espacio o una mayúscula al final
-        email: email.trim().toLowerCase(),
+        email: correo,
         password,
       })
 
@@ -107,6 +161,14 @@ export default function LoginPage() {
         setErrorLogin(mensajeAuth(error))
         return
       }
+
+      // Recordar la cuenta en este equipo (primera de la lista) para el cambio rápido
+      let nombre = cuentas.find((c) => c.email === correo)?.nombre ?? ''
+      try {
+        const { data: perfil } = await supabase.from('profiles').select('first_name, last_name').eq('id', data.user.id).maybeSingle()
+        if (perfil) nombre = `${perfil.first_name ?? ''} ${perfil.last_name ?? ''}`.trim()
+      } catch {}
+      guardarCuentas([{ email: correo, nombre }, ...cuentas.filter((c) => c.email !== correo)])
 
       toast.success('Bienvenido de vuelta!')
       // Solo se vuelve a la pantalla de permiso del conector: nunca a una dirección arbitraria
@@ -219,6 +281,45 @@ export default function LoginPage() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.35, duration: 0.4 }}
             >
+              {cuentas.length > 0 && (
+                <div className="mb-6">
+                  <p id="cuentas-titulo" className="mb-2 text-sm font-medium text-[#3d2c24]">
+                    ¿Quién entra?
+                  </p>
+                  <ul aria-labelledby="cuentas-titulo" className="flex flex-col gap-2">
+                    {cuentas.map((c) => {
+                      const elegida = email.trim().toLowerCase() === c.email
+                      return (
+                        <li key={c.email} className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => elegirCuenta(c)}
+                            aria-pressed={elegida}
+                            className={`flex min-h-12 flex-1 items-center gap-3 rounded-xl px-3 text-left ring-1 transition-colors ${elegida ? 'bg-[#e8f5f1] ring-2 ring-[#006d5a]' : 'bg-[#faf8f5] ring-[#ebe6df] hover:bg-[#f3efe9]'}`}
+                          >
+                            <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#006d5a] text-xs font-bold text-white">
+                              {iniciales(c)}
+                            </span>
+                            <span className="min-w-0">
+                              <span className="block truncate text-sm font-semibold text-[#3d2c24]">{c.nombre || c.email}</span>
+                              {c.nombre && <span className="block truncate text-xs text-[#6f625b]">{c.email}</span>}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => olvidarCuenta(c)}
+                            aria-label={`Quitar a ${c.nombre || c.email} de este equipo`}
+                            className="flex size-11 shrink-0 items-center justify-center rounded-xl text-[#6f625b] hover:bg-[#f3efe9] hover:text-[#3d2c24]"
+                          >
+                            <X className="size-4" aria-hidden="true" />
+                          </button>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                  <p className="mt-2 text-xs text-[#6f625b]">Tocá tu nombre y escribí tu contraseña. Para otra cuenta, usá el correo de abajo.</p>
+                </div>
+              )}
               <form onSubmit={handleSubmit} className="flex flex-col gap-6">
                 {/* Email */}
                 <div className="flex flex-col gap-2">
@@ -251,6 +352,7 @@ export default function LoginPage() {
                   </Label>
                   <div className="relative">
                     <Input
+                      ref={claveRef}
                       id="password"
                       type={verClave ? 'text' : 'password'}
                       placeholder="Tu contraseña"

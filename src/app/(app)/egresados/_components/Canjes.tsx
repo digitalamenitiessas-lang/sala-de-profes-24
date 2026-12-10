@@ -6,14 +6,22 @@ import { errorToast, successToast } from '@/lib/toast-helpers'
 import { NOMBRE_CANJE, NOMBRE_SUCURSAL, type CanjeStaff } from '@/lib/egresados/tipos'
 import { fmtPesos } from '../../tienda/_components/formato'
 import { fmtFechaHora, postJson } from './util'
+import { usePregunta } from './Pregunta'
 
 export function Canjes({ canjes, puedeAnular, onCambio }: { canjes: CanjeStaff[]; puedeAnular: boolean; onCambio: () => void }) {
   const [ocupado, setOcupado] = useState<string | null>(null)
+  const { preguntar, ventana } = usePregunta()
   const activos = canjes.filter((c) => !c.anulado)
   const total = activos.reduce((s, c) => s + c.monto, 0)
 
   async function anular(c: CanjeStaff) {
-    if (!window.confirm(`¿Anular ${NOMBRE_CANJE[c.tipo].toLowerCase()} de ${c.egresado}? Vuelve a tener el beneficio disponible.`)) return
+    const si = await preguntar({
+      titulo: `¿Anular ${NOMBRE_CANJE[c.tipo].toLowerCase()} de ${c.egresado}?`,
+      descripcion: 'Vuelve a tener el beneficio disponible. Acordate de anularlo también en Fudo.',
+      confirmar: 'Anular consumo',
+      variante: 'peligro',
+    })
+    if (si === null) return
     setOcupado(c.id)
     try {
       await postJson('/api/egresados', { accion: 'anular_canje', id: c.id })
@@ -60,6 +68,7 @@ export function Canjes({ canjes, puedeAnular, onCambio }: { canjes: CanjeStaff[]
           </li>
         ))}
       </ul>
+      {ventana}
     </div>
   )
 }

@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils'
 import { errorToast, successToast } from '@/lib/toast-helpers'
 import { NOMBRE_CANJE, NOMBRE_SUCURSAL, type ContenidoStaff, type PanelEgresados } from '@/lib/egresados/tipos'
 import { fmtFechaHora, postJson, relativo } from './util'
+import { usePregunta } from './Pregunta'
 
 type Central = Extract<PanelEgresados, { modo: 'central' }>
 
@@ -44,11 +45,18 @@ function Grupo({ titulo, vacio, items, render }: { titulo: string; vacio: string
 
 function Item({ c, onCambio, puedeRevisar }: { c: ContenidoStaff; onCambio: () => void; puedeRevisar: boolean }) {
   const [ocupado, setOcupado] = useState(false)
+  const { preguntar, ventana } = usePregunta()
 
   async function decidir(decision: 'aprobado' | 'rechazado' | 'perdonado') {
     let nota: string | null = null
     if (decision === 'rechazado') {
-      nota = window.prompt('¿Por qué se rechaza? (lo ve en su libreta y puede volver a subirla)')
+      nota = await preguntar({
+        titulo: `¿Rechazar la publicación de ${c.egresado}?`,
+        descripcion: 'Puede volver a subirla antes de que venza.',
+        confirmar: 'Rechazar',
+        variante: 'aviso',
+        campo: { etiqueta: 'Qué tiene que corregir (lo ve en su libreta)', placeholder: 'Ej.: no se ve el plato ni la mención', minimo: 5 },
+      })
       if (nota === null) return
     }
     setOcupado(true)
@@ -106,6 +114,7 @@ function Item({ c, onCambio, puedeRevisar }: { c: ContenidoStaff; onCambio: () =
           )}
         </div>
       )}
+      {ventana}
     </li>
   )
 }

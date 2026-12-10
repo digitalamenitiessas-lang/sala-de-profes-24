@@ -224,6 +224,9 @@ export async function POST(request: Request) {
         const a = actual as { nombre: string; estado: string } | null
         if (!a) throw new ErrorEgresados('No encontramos a esa persona.', 404)
         let nuevo = String(estado)
+        const motivo = texto(b.motivo, 200)
+        if ((nuevo === 'suspendido' || nuevo === 'baja') && (motivo ?? '').length < 5)
+          throw new ErrorEgresados(nuevo === 'baja' ? 'Escribí el motivo de la baja.' : 'Escribí el motivo de la suspensión.')
         if (nuevo === 'activo') {
           // Al reactivar se perdonan los incumplimientos viejos (si no, se volvería a suspender sola).
           await admin.from('egresados_contenidos').update({ estado: 'perdonado', revisado_por: quien, revisado_at: new Date().toISOString() }).eq('egresado_id', id).in('estado', ['vencido', 'rechazado'])
@@ -232,7 +235,7 @@ export async function POST(request: Request) {
         }
         const { error } = await admin
           .from('egresados')
-          .update({ estado: nuevo, motivo_estado: nuevo === 'suspendido' || nuevo === 'baja' ? texto(b.motivo, 200) : null, updated_at: new Date().toISOString() })
+          .update({ estado: nuevo, motivo_estado: nuevo === 'suspendido' || nuevo === 'baja' ? motivo : null, updated_at: new Date().toISOString() })
           .eq('id', id)
         if (error) throw error
         if (nuevo === 'baja') await admin.from('egresados_sesiones').delete().eq('egresado_id', id)

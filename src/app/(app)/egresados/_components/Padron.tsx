@@ -9,6 +9,7 @@ import { NOMBRE_TIPO, type EgresadoStaff, type PanelEgresados } from '@/lib/egre
 import { Campo, INPUT } from '../../tienda/_components/campos'
 import { fmtPesos } from '../../tienda/_components/formato'
 import { Avatar } from './Avatar'
+import { usePregunta } from './Pregunta'
 import { ESTADO_UI, fmtFecha, fmtFechaHora, postJson } from './util'
 
 type Central = Extract<PanelEgresados, { modo: 'central' }>
@@ -206,6 +207,7 @@ function Detalle({ e, data, onCambio }: { e: EgresadoStaff; data: Central; onCam
     notas: e.notas ?? '',
   })
   const [ocupado, setOcupado] = useState<string | null>(null)
+  const { preguntar, ventana } = usePregunta()
   const [permiso, setPermiso] = useState({ fecha: fechaAr(), acompanante: '' })
   const archivo = useRef<HTMLInputElement>(null)
   const set = (k: keyof typeof f) => (ev: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF({ ...f, [k]: ev.target.value })
@@ -338,8 +340,14 @@ function Detalle({ e, data, onCambio }: { e: EgresadoStaff; data: Central; onCam
         {e.estado === 'activo' && (
           <button
             type="button"
-            onClick={() => {
-              const motivo = window.prompt('¿Por qué se suspende? (lo ve en su libreta)')
+            onClick={async () => {
+              const motivo = await preguntar({
+                titulo: `¿Suspender la libreta de ${e.nombre}?`,
+                descripcion: 'No va a poder usar los beneficios hasta que la reactives.',
+                confirmar: 'Suspender',
+                variante: 'aviso',
+                campo: { etiqueta: 'Motivo (lo ve en su libreta)', placeholder: 'Ej.: faltan dos publicaciones', minimo: 5 },
+              })
               if (motivo !== null) void accion('suspender', { accion: 'estado', id: e.id, estado: 'suspendido', motivo }, 'Libreta suspendida')
             }}
             className="h-10 rounded-xl px-3 text-xs font-semibold text-[#8a5410] ring-1 ring-[#ebe6df]"
@@ -358,9 +366,13 @@ function Detalle({ e, data, onCambio }: { e: EgresadoStaff; data: Central; onCam
         )}
         <button
           type="button"
-          onClick={() => {
-            if (window.confirm('¿Generar un QR nuevo? El anterior deja de servir y tiene que volver a entrar a su libreta.'))
-              void accion('qr', { accion: 'nuevo_qr', id: e.id }, 'QR nuevo generado')
+          onClick={async () => {
+            const si = await preguntar({
+              titulo: '¿Generar un QR nuevo?',
+              descripcion: 'El anterior deja de servir y tiene que volver a entrar a su libreta. Sirve si cree que alguien vio o copió su QR.',
+              confirmar: 'Generar QR nuevo',
+            })
+            if (si !== null) void accion('qr', { accion: 'nuevo_qr', id: e.id }, 'QR nuevo generado')
           }}
           className="flex h-10 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-[#3d2c24] ring-1 ring-[#ebe6df]"
         >
@@ -369,8 +381,14 @@ function Detalle({ e, data, onCambio }: { e: EgresadoStaff; data: Central; onCam
         {e.estado !== 'baja' && (
           <button
             type="button"
-            onClick={() => {
-              const motivo = window.prompt(`¿Dar de baja a ${e.nombre}? Escribí el motivo:`)
+            onClick={async () => {
+              const motivo = await preguntar({
+                titulo: `¿Dar de baja a ${e.nombre}?`,
+                descripcion: 'Se cierra su sesión, libera un lugar del cupo y queda en el historial. Se puede reactivar después.',
+                confirmar: 'Dar de baja',
+                variante: 'peligro',
+                campo: { etiqueta: 'Motivo de la baja', placeholder: 'Ej.: terminó el semestre', minimo: 5 },
+              })
               if (motivo !== null) void accion('baja', { accion: 'estado', id: e.id, estado: 'baja', motivo }, 'Dado de baja')
             }}
             className="h-10 rounded-xl px-3 text-xs font-semibold text-[#c2413d] ring-1 ring-[#ebe6df]"
@@ -379,6 +397,7 @@ function Detalle({ e, data, onCambio }: { e: EgresadoStaff; data: Central; onCam
           </button>
         )}
       </div>
+      {ventana}
     </div>
   )
 }
