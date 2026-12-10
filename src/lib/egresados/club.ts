@@ -53,6 +53,7 @@ async function mp<T>(ruta: string, metodo: 'GET' | 'POST' | 'PUT' = 'GET', body?
   if (!res.ok) {
     const msg = String(json?.message ?? json?.error ?? res.status)
     console.error(`[club] MP ${metodo} ${ruta.split('?')[0]}: ${res.status} ${msg}`)
+    if (res.status === 404) throw new ErrorEgresados('No existe en Mercado Pago.', 404, 'mp_no_existe')
     if (/payer.*email|cannot operate between|different countries|test user/i.test(msg)) {
       throw new ErrorEgresados('Mercado Pago no aceptó ese email. Usá el email de tu cuenta de Mercado Pago.', 400, 'mp_email')
     }
