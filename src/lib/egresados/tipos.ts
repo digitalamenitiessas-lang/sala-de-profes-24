@@ -1,0 +1,152 @@
+// ---------------------------------------------------------------------------
+// Egresados LVE — tipos compartidos (servidor y pantallas).
+// ---------------------------------------------------------------------------
+
+export type TipoEgresado = 'abanderado' | 'egresado'
+export type EstadoEgresado = 'invitado' | 'activo' | 'suspendido' | 'baja'
+export type TipoCanje = 'carta' | 'menu' | 'cafe' | 'producto' | 'otro'
+export type SucursalEgresados = 'santa-fe' | '24-de-septiembre'
+export type EstadoContenido = 'pendiente' | 'enviado' | 'aprobado' | 'rechazado' | 'vencido' | 'perdonado'
+
+export const NOMBRE_SUCURSAL: Record<SucursalEgresados, string> = {
+  'santa-fe': 'Santa Fe',
+  '24-de-septiembre': '24 de Septiembre',
+}
+
+export const NOMBRE_CANJE: Record<TipoCanje, string> = {
+  carta: 'Plato a la carta',
+  menu: 'Menú del día',
+  cafe: 'Café',
+  producto: 'Producto',
+  otro: 'Otro',
+}
+
+export const NOMBRE_TIPO: Record<TipoEgresado, string> = {
+  abanderado: 'Abanderado',
+  egresado: 'Egresado',
+}
+
+export type Disponibilidad = { disponible: boolean; motivo: string | null }
+
+export type CanjeResumen = {
+  id: string
+  tipo: TipoCanje
+  detalle: string | null
+  monto: number
+  sucursal: SucursalEgresados
+  acompanante: boolean
+  registrado_por: string
+  anulado: boolean
+  created_at: string
+}
+
+/** Lo que ve el equipo al escanear el QR. */
+export type Ficha = {
+  id: string
+  nombre: string
+  tipo: TipoEgresado
+  estado: EstadoEgresado
+  motivo_estado: string | null
+  instagram: string | null
+  foto_url: string | null
+  vence_el: string | null
+  puede_consumir: boolean
+  /** Por qué no puede consumir nada (suspendido, vencido, sin reglamento). */
+  bloqueo: string | null
+  hoy: { carta: Disponibilidad; menu: Disponibilidad }
+  permiso: { id: string; acompanante: string | null } | null
+  contenidos_pendientes: number
+  ultimos: CanjeResumen[]
+  /** Pase firmado (5 minutos) que exige el registro del canje. */
+  pase: string
+}
+
+export type ContenidoLibreta = {
+  id: string
+  estado: EstadoContenido
+  vence_at: string
+  link: string | null
+  nota: string | null
+  canje: { tipo: TipoCanje; sucursal: SucursalEgresados; fecha: string } | null
+}
+
+/** Lo que ve el abanderado en "Mi libreta". */
+export type Libreta = {
+  perfil: {
+    nombre: string
+    tipo: TipoEgresado
+    estado: EstadoEgresado
+    motivo_estado: string | null
+    instagram: string | null
+    foto_url: string | null
+    vence_el: string | null
+  }
+  reglamento_pendiente: { version: number; titulo: string; texto: string; hash: string } | null
+  sin_reglamento: boolean
+  aceptacion: { version: number; titulo: string; texto: string; hash: string; aceptado_at: string; nombre_firmado: string } | null
+  hoy: { carta: Disponibilidad; menu: Disponibilidad }
+  permiso_hoy: { acompanante: string | null } | null
+  contenidos: ContenidoLibreta[]
+  historial: CanjeResumen[]
+  horas_contenido: number
+  vencidas_para_suspender: number
+}
+
+export type EgresadoStaff = {
+  id: string
+  nombre: string
+  email: string
+  telefono: string | null
+  instagram: string | null
+  foto_url: string | null
+  tipo: TipoEgresado
+  estado: EstadoEgresado
+  motivo_estado: string | null
+  vence_el: string | null
+  notas: string | null
+  created_at: string
+  reglamento_version: number | null
+  canjes_mes: number
+  monto_mes: number
+  contenidos_pendientes: number
+  ultimo_canje: string | null
+}
+
+export type ContenidoStaff = {
+  id: string
+  egresado_id: string
+  egresado: string
+  instagram: string | null
+  estado: EstadoContenido
+  vence_at: string
+  link: string | null
+  enviado_at: string | null
+  nota: string | null
+  canje: { tipo: TipoCanje; sucursal: SucursalEgresados; fecha: string } | null
+}
+
+export type CanjeStaff = CanjeResumen & { egresado_id: string; egresado: string }
+
+export type ConfigEgresados = { cupo: number; horas_contenido: number; vencidas_para_suspender: number }
+
+export type ReglamentoStaff = {
+  version: number
+  titulo: string
+  texto: string
+  hash: string
+  creado_por: string | null
+  created_at: string
+}
+
+export type PanelEgresados =
+  | {
+      modo: 'central'
+      lista: EgresadoStaff[]
+      contenidos: ContenidoStaff[]
+      canjes: CanjeStaff[]
+      config: ConfigEgresados
+      reglamento: ReglamentoStaff | null
+      permisos: { id: string; egresado_id: string; egresado: string; fecha: string; acompanante: string | null; usado: boolean }[]
+      sitio: string
+    }
+  | { modo: 'sucursal'; canjes: CanjeStaff[]; sitio: string }

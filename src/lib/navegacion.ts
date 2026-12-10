@@ -1,4 +1,5 @@
 import {
+  Award,
   Home,
   Clock,
   Calendar,
@@ -118,6 +119,7 @@ const SOCIO_MORE: ExpandableNavItem = {
       items: [
         { label: 'Ventas', href: '/ventas', icon: BarChart3, description: 'Facturación y tickets sincronizados desde Fudo' },
         { label: 'Tienda web', href: '/tienda', icon: ShoppingBag, description: 'Ventas de la web: cobrar, enviar y entregar' },
+        { label: 'Egresados', href: '/egresados', icon: Award, description: 'Abanderados: escanear la libreta y ver los consumos' },
         { label: 'Reportes', href: '/admin/reportes', icon: BookOpen, description: 'Food cost, márgenes y ventas por período' },
         { label: 'Protocolos', href: '/protocolos', icon: Sparkles, description: 'Baño, tolva y descartables: asignar, foto y registro' },
         { label: 'Descartables', href: '/stock/descartables', icon: Package, description: 'Vasos y tapas que se descuentan solos al vender para llevar' },
@@ -159,6 +161,7 @@ const ENCARGADO_MORE: ExpandableNavItem = {
       label: 'Operación',
       items: [
         { label: 'Tienda web', href: '/tienda', icon: ShoppingBag, description: 'Ventas de la web: cobrar, enviar y entregar' },
+        { label: 'Egresados', href: '/egresados', icon: Award, description: 'Abanderados: escanear la libreta y ver los consumos' },
         { label: 'Reportes', href: '/admin/reportes', icon: BookOpen, description: 'Food cost, márgenes y ventas por período' },
         { label: 'Protocolos', href: '/protocolos', icon: Sparkles, description: 'Baño, tolva y descartables: asignar, foto y registro' },
         { label: 'Descartables', href: '/stock/descartables', icon: Package, description: 'Vasos y tapas que se descuentan solos al vender para llevar' },
@@ -249,6 +252,7 @@ const BARISTA_MORE: ExpandableNavItem = {
         { label: 'Horarios', href: '/mis-horarios', icon: Calendar, description: 'Mis turnos y con quién trabajo' },
         { label: 'Vajilla', href: '/vajilla', icon: Wine, description: 'Controlar roturas y faltantes' },
         { label: 'Tienda web', href: '/tienda', icon: ShoppingBag, description: 'Ventas de la web: cobrar, enviar y entregar' },
+        { label: 'Egresados', href: '/egresados', icon: Award, description: 'Abanderados: escanear la libreta y ver los consumos' },
         { label: 'La Vieja', href: '/asistente', icon: Bot, description: 'Consultar por chat' },
       ],
     },
@@ -263,6 +267,7 @@ const RUNNER_MORE: ExpandableNavItem = {
     {
       label: 'Herramientas',
       items: [
+        { label: 'Egresados', href: '/egresados', icon: Award, description: 'Escanear la libreta de los abanderados' },
         { label: 'Protocolos', href: '/protocolos', icon: Sparkles, description: 'Tareas con horario: asignadas a vos, pasos y foto' },
         { label: 'Horarios', href: '/mis-horarios', icon: Calendar, description: 'Mis turnos y con quién trabajo' },
         { label: 'Vajilla', href: '/vajilla', icon: Wine, description: 'Controlar roturas y faltantes' },

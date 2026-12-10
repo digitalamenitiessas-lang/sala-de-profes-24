@@ -1,0 +1,365 @@
+'use client'
+
+import { useCallback, useEffect, useRef, useState } from 'react'
+import jsQR from 'jsqr'
+import { Camera, CameraOff, CheckCircle2, Keyboard, RotateCcw, ShieldAlert, UserPlus, XCircle } from 'lucide-react'
+import { toast } from 'sonner'
+import { cn } from '@/lib/utils'
+import { errorToast } from '@/lib/toast-helpers'
+import { NOMBRE_CANJE, NOMBRE_SUCURSAL, NOMBRE_TIPO, type Ficha, type TipoCanje } from '@/lib/egresados/tipos'
+import { INPUT } from '../../tienda/_components/campos'
+import { Avatar } from './Avatar'
+import { fmtFechaHora, postJson } from './util'
+
+// ---------------------------------------------------------------------------
+// Escanear la libreta: cámara (jsQR) o los 6 números que se ven bajo el QR.
+// Muestra foto y nombre para comparar con quien está enfrente, qué le
+// corresponde hoy, y registra el canje.
+// ---------------------------------------------------------------------------
+
+const TIPOS: TipoCanje[] = ['carta', 'menu', 'cafe', 'producto', 'otro']
+
+export function Escaner({ onRegistrado }: { onRegistrado?: () => void }) {
+  const [ficha, setFicha] = useState<Ficha | null>(null)
+  const [codigo, setCodigo] = useState('')
+  const [buscando, setBuscando] = useState(false)
+  const [camara, setCamara] = useState(false)
+  const [errorCamara, setErrorCamara] = useState<string | null>(null)
+  const video = useRef<HTMLVideoElement>(null)
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const stream = useRef<MediaStream | null>(null)
+  const leyendo = useRef(false)
+
+  const apagar = useCallback(() => {
+    stream.current?.getTracks().forEach((t) => t.stop())
+    stream.current = null
+    setCamara(false)
+  }, [])
+
+  useEffect(() => apagar, [apagar])
+
+  const verificar = useCallback(
+    async (texto: string) => {
+      if (leyendo.current) return
+      leyendo.current = true
+      setBuscando(true)
+      try {
+        const r = await postJson<{ ficha: Ficha }>('/api/egresados/escanear', { accion: 'verificar', codigo: texto })
+        setFicha(r.ficha)
+        apagar()
+      } catch (e) {
+        errorToast('No se pudo leer la libreta', e)
+      } finally {
+        setBuscando(false)
+        // Un respiro para no reintentar el mismo QR inválido en cada cuadro.
+        setTimeout(() => (leyendo.current = false), 1500)
+      }
+    },
+    [apagar],
+  )
+
+  async function prender() {
+    setErrorCamara(null)
+    setFicha(null)
+    try {
+      const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
+      stream.current = s
+      setCamara(true)
+      requestAnimationFrame(() => {
+        if (video.current) {
+          video.current.srcObject = s
+          void video.current.play()
+        }
+      })
+    } catch {
+      setErrorCamara('No se pudo abrir la cámara. Dale permiso en el navegador o escribí los 6 números.')
+    }
+  }
+
+  // Lee un cuadro cada 250 ms mientras la cámara está prendida.
+  useEffect(() => {
+    if (!camara) return
+    const id = setInterval(() => {
+      const v = video.current
+      const c = canvas.current
+      if (!v || !c || v.readyState < 2 || leyendo.current) return
+      const w = v.videoWidth
+      const h = v.videoHeight
+      if (!w || !h) return
+      c.width = w
+      c.height = h
+      const ctx = c.getContext('2d', { willReadFrequently: true })
+      if (!ctx) return
+      ctx.drawImage(v, 0, 0, w, h)
+      const img = ctx.getImageData(0, 0, w, h)
+      const qr = jsQR(img.data, w, h, { inversionAttempts: 'dontInvert' })
+      if (qr?.data?.startsWith('LVE1.')) void verificar(qr.data)
+    }, 250)
+    return () => clearInterval(id)
+  }, [camara, verificar])
+
+  if (ficha) {
+    return (
+      <FichaCanje
+        ficha={ficha}
+        onActualizar={setFicha}
+        onOtro={() => {
+          setFicha(null)
+          setCodigo('')
+          void prender()
+        }}
+        onRegistrado={onRegistrado}
+      />
+    )
+  }
+
+  return (
+    <div className="space-y-3">
+      <p className="rounded-xl bg-[#faf8f5] px-3 py-2 text-xs text-[#7d6c64]">
+        Pedile que abra su libreta en <strong>laviejaescuelabar.com.ar/libreta</strong> y escaneá el QR. Cambia cada 30 segundos:
+        una captura de pantalla no sirve. Compará la foto con la persona antes de registrar.
+      </p>
+
+      <div className="overflow-hidden rounded-2xl bg-[#1e1a15]">
+        {camara ? (
+          <div className="relative">
+            <video ref={video} playsInline muted className="aspect-square w-full object-cover" />
+            <div className="pointer-events-none absolute inset-10 rounded-3xl border-4 border-white/70" aria-hidden />
+            <button
+              type="button"
+              onClick={apagar}
+              className="absolute right-3 top-3 flex h-10 items-center gap-1.5 rounded-xl bg-black/60 px-3 text-xs font-semibold text-white"
+            >
+              <CameraOff className="size-4" aria-hidden /> Apagar
+            </button>
+            {buscando && <p className="absolute inset-x-0 bottom-3 text-center text-sm font-semibold text-white">Leyendo…</p>}
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => void prender()}
+            className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-2 text-white"
+          >
+            <Camera className="size-10" aria-hidden />
+            <span className="text-base font-semibold">Escanear libreta</span>
+            <span className="text-xs text-white/60">Abre la cámara de atrás</span>
+          </button>
+        )}
+        <canvas ref={canvas} className="hidden" />
+      </div>
+      {errorCamara && <p className="text-xs font-semibold text-[#c2413d]">{errorCamara}</p>}
+
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (/^\d{6}$/.test(codigo)) void verificar(codigo)
+        }}
+        className="flex items-end gap-2"
+      >
+        <label className="min-w-0 flex-1">
+          <span className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[#7d6c64]">
+            <Keyboard className="size-3.5" aria-hidden /> O escribí los 6 números de abajo del QR
+          </span>
+          <input
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={6}
+            value={codigo}
+            onChange={(e) => setCodigo(e.target.value.replace(/\D/g, ''))}
+            placeholder="000000"
+            className={cn(INPUT, 'text-center text-lg tracking-[0.4em]')}
+          />
+        </label>
+        <button
+          type="submit"
+          disabled={codigo.length !== 6 || buscando}
+          className="h-11 rounded-xl bg-[#006d5a] px-4 text-sm font-semibold text-white disabled:opacity-40"
+        >
+          Buscar
+        </button>
+      </form>
+    </div>
+  )
+}
+
+function Beneficio({ titulo, d }: { titulo: string; d: { disponible: boolean; motivo: string | null } }) {
+  return (
+    <div className={cn('rounded-xl px-3 py-2', d.disponible ? 'bg-[#e8f5f1]' : 'bg-[#f2efeb]')}>
+      <p className="flex items-center gap-1.5 text-sm font-semibold text-[#3d2c24]">
+        {d.disponible ? <CheckCircle2 className="size-4 text-[#006d5a]" aria-hidden /> : <XCircle className="size-4 text-[#a39e97]" aria-hidden />}
+        {titulo}
+      </p>
+      <p className="text-[11px] text-[#7d6c64]">{d.disponible ? 'Le corresponde hoy' : d.motivo}</p>
+    </div>
+  )
+}
+
+function FichaCanje({
+  ficha, onActualizar, onOtro, onRegistrado,
+}: { ficha: Ficha; onActualizar: (f: Ficha) => void; onOtro: () => void; onRegistrado?: () => void }) {
+  const primero: TipoCanje = ficha.hoy.carta.disponible ? 'carta' : ficha.hoy.menu.disponible ? 'menu' : 'cafe'
+  const [tipo, setTipo] = useState<TipoCanje>(primero)
+  const [detalle, setDetalle] = useState('')
+  const [monto, setMonto] = useState('')
+  const [acompanante, setAcompanante] = useState(false)
+  const [guardando, setGuardando] = useState(false)
+  const [hecho, setHecho] = useState(false)
+
+  const noPuede =
+    !ficha.puede_consumir || (tipo === 'carta' && !ficha.hoy.carta.disponible) || (tipo === 'menu' && !ficha.hoy.menu.disponible)
+
+  async function registrar() {
+    setGuardando(true)
+    try {
+      const r = await postJson<{ ficha: Ficha }>('/api/egresados/escanear', {
+        accion: 'canje',
+        pase: ficha.pase,
+        tipo,
+        detalle,
+        monto: Number(monto.replace(/\./g, '').replace(',', '.')) || 0,
+        acompanante,
+      })
+      onActualizar(r.ficha)
+      setHecho(true)
+      toast.success(`${NOMBRE_CANJE[tipo]} registrado`, { description: 'En Fudo cargalo con el medio de pago "Abanderados".' })
+      onRegistrado?.()
+    } catch (e) {
+      errorToast('No se pudo registrar', e)
+    } finally {
+      setGuardando(false)
+    }
+  }
+
+  return (
+    <div className="space-y-3">
+      <div className="flex gap-3 rounded-2xl bg-white p-3 ring-1 ring-[#ebe6df]">
+        <Avatar nombre={ficha.nombre} url={ficha.foto_url} className="size-28 shrink-0 text-3xl" />
+        <div className="min-w-0 flex-1">
+          <p className="text-lg font-bold leading-tight text-[#3d2c24]">{ficha.nombre}</p>
+          <p className="text-xs text-[#7d6c64]">
+            {NOMBRE_TIPO[ficha.tipo]}
+            {ficha.instagram ? ` · @${ficha.instagram}` : ''}
+          </p>
+          {ficha.contenidos_pendientes > 0 && (
+            <p className="mt-1 text-[11px] font-semibold text-[#a8691c]">
+              Debe {ficha.contenidos_pendientes} {ficha.contenidos_pendientes === 1 ? 'publicación' : 'publicaciones'}
+            </p>
+          )}
+          <p className="mt-1 text-[11px] text-[#a39e97]">Compará la foto con la persona.</p>
+        </div>
+      </div>
+
+      {ficha.bloqueo ? (
+        <div className="flex gap-2 rounded-2xl bg-[#fef2f2] p-3">
+          <ShieldAlert className="size-5 shrink-0 text-[#c2413d]" aria-hidden />
+          <div>
+            <p className="text-sm font-bold text-[#c2413d]">No puede consumir</p>
+            <p className="text-xs text-[#7d6c64]">{ficha.bloqueo}</p>
+          </div>
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 gap-2">
+          <Beneficio titulo="Plato a la carta" d={ficha.hoy.carta} />
+          <Beneficio titulo="Menú del día" d={ficha.hoy.menu} />
+        </div>
+      )}
+
+      {ficha.permiso && (
+        <p className="flex items-center gap-2 rounded-xl bg-[#eef4ff] px-3 py-2 text-xs text-[#2f4f8a]">
+          <UserPlus className="size-4" aria-hidden />
+          Permiso del Director para hoy: puede venir con {ficha.permiso.acompanante || 'un acompañante'}.
+        </p>
+      )}
+
+      {hecho ? (
+        <div className="space-y-2 rounded-2xl bg-[#e8f5f1] p-4 text-center">
+          <CheckCircle2 className="mx-auto size-8 text-[#006d5a]" aria-hidden />
+          <p className="text-sm font-bold text-[#3d2c24]">Listo, quedó registrado</p>
+          <p className="text-xs text-[#7d6c64]">Cargalo en Fudo con el medio de pago &quot;Abanderados&quot; al precio de lista.</p>
+          <button type="button" onClick={onOtro} className="mx-auto flex h-11 items-center gap-1.5 rounded-xl bg-white px-4 text-sm font-semibold text-[#3d2c24] ring-1 ring-[#ebe6df]">
+            <RotateCcw className="size-4" aria-hidden /> Escanear otra libreta
+          </button>
+        </div>
+      ) : (
+        ficha.puede_consumir && (
+          <div className="space-y-3 rounded-2xl bg-white p-3 ring-1 ring-[#ebe6df]">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#7d6c64]">¿Qué consume?</p>
+            <div className="flex flex-wrap gap-2">
+              {TIPOS.map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  aria-pressed={tipo === t}
+                  onClick={() => setTipo(t)}
+                  className={cn(
+                    'h-10 rounded-xl px-3 text-xs font-semibold ring-1',
+                    tipo === t ? 'bg-[#006d5a] text-white ring-[#006d5a]' : 'bg-white text-[#3d2c24] ring-[#ebe6df]',
+                  )}
+                >
+                  {NOMBRE_CANJE[t]}
+                </button>
+              ))}
+            </div>
+            <div className="grid grid-cols-[1fr_8rem] gap-2">
+              <input value={detalle} onChange={(e) => setDetalle(e.target.value)} placeholder="Qué plato o producto" className={INPUT} />
+              <input
+                inputMode="numeric"
+                value={monto}
+                onChange={(e) => setMonto(e.target.value.replace(/[^\d.,]/g, ''))}
+                placeholder="Precio $"
+                aria-label="Precio de lista, para saber cuánto cuesta el programa"
+                className={INPUT}
+              />
+            </div>
+            {ficha.permiso && (
+              <label className="flex min-h-11 items-center gap-2 text-sm text-[#3d2c24]">
+                <input type="checkbox" checked={acompanante} onChange={(e) => setAcompanante(e.target.checked)} className="size-5 accent-[#006d5a]" />
+                Viene con su acompañante autorizado
+              </label>
+            )}
+            {noPuede && (tipo === 'carta' || tipo === 'menu') && (
+              <p className="text-xs font-semibold text-[#c2413d]">{tipo === 'carta' ? ficha.hoy.carta.motivo : ficha.hoy.menu.motivo}</p>
+            )}
+            <button
+              type="button"
+              disabled={noPuede || guardando}
+              onClick={() => void registrar()}
+              className="h-12 w-full rounded-xl bg-[#006d5a] text-sm font-bold text-white disabled:opacity-40"
+            >
+              {guardando ? 'Registrando…' : `Registrar ${NOMBRE_CANJE[tipo].toLowerCase()}`}
+            </button>
+            <p className="text-[11px] text-[#a39e97]">
+              El precio es el de lista: sirve para saber cuánto cuesta el programa. Con el plato o el menú se le
+              pide que suba su publicación; lo ve en su libreta.
+            </p>
+          </div>
+        )
+      )}
+
+      {ficha.ultimos.length > 0 && (
+        <div className="rounded-2xl bg-white p-3 ring-1 ring-[#ebe6df]">
+          <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-[#7d6c64]">Últimos consumos</p>
+          <ul className="divide-y divide-[#f5f0ea] text-xs">
+            {ficha.ultimos.map((c) => (
+              <li key={c.id} className="flex justify-between gap-2 py-1.5">
+                <span className="text-[#3d2c24]">
+                  {NOMBRE_CANJE[c.tipo]}
+                  {c.detalle ? ` · ${c.detalle}` : ''}
+                </span>
+                <span className="shrink-0 text-[#a39e97]">
+                  {NOMBRE_SUCURSAL[c.sucursal]} · {fmtFechaHora(c.created_at)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {!hecho && (
+        <button type="button" onClick={onOtro} className="flex h-11 w-full items-center justify-center gap-1.5 rounded-xl text-sm font-semibold text-[#7d6c64]">
+          <RotateCcw className="size-4" aria-hidden /> Escanear otra libreta
+        </button>
+      )}
+    </div>
+  )
+}

@@ -1,0 +1,114 @@
+'use client'
+
+// ---------------------------------------------------------------------------
+// /egresados — Egresados LVE (abanderados). El padrón vive en Santa Fe y vale
+// en las dos sucursales. En la 24 esta pantalla solo escanea y muestra los
+// consumos de la sucursal; el padrón se maneja desde Santa Fe.
+// Escanear: socio, encargado, barista y runner. Padrón y contenido: socio y
+// encargado. Reglamento y ajustes: socio.
+// ---------------------------------------------------------------------------
+
+import { useState } from 'react'
+import useSWR from 'swr'
+import { Award, ExternalLink, FileSignature, History, Lock, Megaphone, ScanLine, Users } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { useProfileContext } from '@/lib/hooks/use-profile'
+import { isManagerOrAbove } from '@/lib/roles'
+import { apiFetcher } from '@/lib/swr/fetchers'
+import { LoadingState } from '@/components/ui/LoadingState'
+import { EmptyState } from '@/components/ui/EmptyState'
+import type { PanelEgresados } from '@/lib/egresados/tipos'
+import { Escaner } from './_components/Escaner'
+import { Padron } from './_components/Padron'
+import { Contenido } from './_components/Contenido'
+import { Canjes } from './_components/Canjes'
+import { Reglamento } from './_components/Reglamento'
+
+const ROLES = new Set(['socio', 'encargado', 'barista', 'runner'])
+
+type Tab = 'escanear' | 'padron' | 'contenido' | 'canjes' | 'reglamento'
+
+export default function EgresadosPage() {
+  const { profile, loading } = useProfileContext()
+  const puedeVer = ROLES.has(profile?.role ?? '')
+  const esManager = isManagerOrAbove(profile?.role)
+  const esSocio = profile?.role === 'socio'
+  const [tab, setTab] = useState<Tab>('escanear')
+  const { data, error, mutate } = useSWR<PanelEgresados>(puedeVer ? '/api/egresados' : null, apiFetcher)
+
+  if (loading) return <LoadingState />
+  if (!puedeVer) {
+    return <EmptyState icon={Lock} title="Sin acceso" description="Esta sección es para el equipo de caja y los encargados." />
+  }
+
+  const central = data?.modo === 'central' ? data : null
+  const porRevisar = central?.contenidos.filter((c) => c.estado === 'enviado').length ?? 0
+  const tabs: { key: Tab; label: string; icon: typeof ScanLine; badge?: number }[] = [
+    { key: 'escanear', label: 'Escanear', icon: ScanLine },
+    ...(central && esManager
+      ? [
+          { key: 'padron' as const, label: 'Padrón', icon: Users },
+          { key: 'contenido' as const, label: 'Contenido', icon: Megaphone, badge: porRevisar },
+        ]
+      : []),
+    { key: 'canjes', label: 'Consumos', icon: History },
+    ...(central && esManager ? [{ key: 'reglamento' as const, label: 'Reglamento', icon: FileSignature }] : []),
+  ]
+
+  return (
+    <div className="mx-auto max-w-2xl space-y-4 px-4 pb-28 pt-4">
+      <header className="flex items-start gap-3">
+        <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-[#005938] text-white">
+          <Award className="size-6" aria-hidden />
+        </div>
+        <div className="min-w-0 flex-1">
+          <h1 className="text-xl font-bold text-[#3d2c24]">Egresados LVE</h1>
+          <p className="text-xs text-[#7d6c64]">
+            Abanderados con libreta y QR. Valen en Santa Fe y en la 24.
+            {data?.modo === 'sucursal' && ' El padrón se maneja desde la Sala de Profes de Santa Fe.'}
+          </p>
+        </div>
+        {data && (
+          <a
+            href={`${data.sitio}/libreta`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex h-10 shrink-0 items-center gap-1 rounded-xl px-3 text-xs font-semibold text-[#006d5a] ring-1 ring-[#ebe6df]"
+          >
+            Libreta <ExternalLink className="size-3.5" aria-hidden />
+          </a>
+        )}
+      </header>
+
+      <nav className={cn('grid gap-1 rounded-2xl bg-[#f2efeb] p-1', tabs.length > 3 ? 'grid-cols-5' : 'grid-cols-2')} aria-label="Secciones">
+        {tabs.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            aria-pressed={tab === t.key}
+            onClick={() => setTab(t.key)}
+            className={cn(
+              'relative flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-semibold',
+              tab === t.key ? 'bg-white text-[#006d5a] shadow-sm' : 'text-[#7d6c64]',
+            )}
+          >
+            <t.icon className="size-4" aria-hidden />
+            {t.label}
+            {!!t.badge && (
+              <span className="absolute right-1.5 top-1 rounded-full bg-[#ea504c] px-1.5 text-[10px] font-bold text-white">{t.badge}</span>
+            )}
+          </button>
+        ))}
+      </nav>
+
+      {error && tab !== 'escanear' && <p className="rounded-xl bg-[#fef2f2] px-3 py-2 text-xs text-[#c2413d]">{error.message}</p>}
+
+      {tab === 'escanear' && <Escaner onRegistrado={() => void mutate()} />}
+      {tab !== 'escanear' && !data && !error && <LoadingState />}
+      {tab === 'padron' && central && <Padron data={central} onCambio={() => void mutate()} />}
+      {tab === 'contenido' && central && <Contenido data={central} puedeRevisar={esManager} onCambio={() => void mutate()} />}
+      {tab === 'canjes' && data && <Canjes canjes={data.canjes} puedeAnular={!!central && esManager} onCambio={() => void mutate()} />}
+      {tab === 'reglamento' && central && <Reglamento data={central} esSocio={esSocio} onCambio={() => void mutate()} />}
+    </div>
+  )
+}
