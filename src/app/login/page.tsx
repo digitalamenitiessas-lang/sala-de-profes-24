@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import Image from 'next/image'
 import { createClient } from '@/lib/supabase/client'
 import { toast } from 'sonner'
-import { Coffee, Lock, Mail, Loader2, ArrowLeft } from 'lucide-react'
+import { Coffee, Lock, Mail, Loader2, ArrowLeft, Eye, EyeOff } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
@@ -17,6 +17,8 @@ export default function LoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
+  const [verClave, setVerClave] = useState(false)
+  const [errorLogin, setErrorLogin] = useState<string | null>(null)
   const [showSplash, setShowSplash] = useState(() => {
     if (typeof window === 'undefined') return true
     return !sessionStorage.getItem('splash-shown')
@@ -40,6 +42,13 @@ export default function LoginPage() {
   useEffect(() => {
     if (typeof window === 'undefined') return
     const params = new URLSearchParams(window.location.search)
+    // Link de recuperación vencido o ya usado
+    if (params.get('error')) {
+      setTimeout(() => setErrorLogin('El link para cambiar la contraseña venció o ya se usó. Pedí uno nuevo con "¿Olvidaste tu contraseña?".'), 0)
+      const url = new URL(window.location.href)
+      url.searchParams.delete('error')
+      window.history.replaceState({}, '', url.toString())
+    }
     if (params.get('inactive') === '1') {
       void signOutBrowserSession().finally(() => {
         toast.error('Tu cuenta está desactivada. Contactá al encargado.')
@@ -59,11 +68,11 @@ export default function LoginPage() {
     setResetLoading(true)
     try {
       const supabase = createClient()
-      const { error } = await supabase.auth.resetPasswordForEmail(resetEmail, {
+      const { error } = await supabase.auth.resetPasswordForEmail(resetEmail.trim(), {
         redirectTo: `${window.location.origin}/auth/callback?type=recovery`,
       })
       if (error) {
-        toast.error(error.message)
+        toast.error(mensajeAuth(error))
         return
       }
       setResetSent(true)
@@ -78,8 +87,9 @@ export default function LoginPage() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
 
-    if (!email || !password) {
-      toast.error('Por favor, completa todos los campos')
+    setErrorLogin(null)
+    if (!email.trim() || !password) {
+      setErrorLogin('Completá el correo y la contraseña.')
       return
     }
 
@@ -88,16 +98,13 @@ export default function LoginPage() {
     try {
       const supabase = createClient()
       const { error } = await supabase.auth.signInWithPassword({
-        email,
+        // El teclado del celular a veces agrega un espacio o una mayúscula al final
+        email: email.trim().toLowerCase(),
         password,
       })
 
       if (error) {
-        if (error.message === 'Invalid login credentials') {
-          toast.error('Credenciales incorrectas. Revisa tu email y contraseña.')
-        } else {
-          toast.error(error.message)
-        }
+        setErrorLogin(mensajeAuth(error))
         return
       }
 
@@ -107,7 +114,7 @@ export default function LoginPage() {
       router.push(next?.startsWith('/mcp/autorizar?') ? next : '/')
       router.refresh()
     } catch {
-      toast.error('Error inesperado. Intenta de nuevo.')
+      setErrorLogin('No pudimos conectarnos. Revisá internet y probá de nuevo.')
     } finally {
       setLoading(false)
     }
@@ -222,12 +229,17 @@ export default function LoginPage() {
                   <Input
                     id="email"
                     type="email"
+                    inputMode="email"
+                    autoCapitalize="none"
+                    spellCheck={false}
                     placeholder="tu@correo.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    autoComplete="email"
+                    aria-invalid={!!errorLogin || undefined}
+                    aria-describedby={errorLogin ? 'login-error' : undefined}
+                    autoComplete="username"
                     disabled={loading}
-                    className="h-12 rounded-xl border-[#ebe6df] bg-[#faf8f5] text-[#3d2c24] placeholder:text-[#a39e97] focus-visible:ring-2 focus-visible:ring-[#006d5a]"
+                    className="h-12 rounded-xl border-[#ebe6df] bg-[#faf8f5] text-[#3d2c24] placeholder:text-[#7d6c64] focus-visible:ring-2 focus-visible:ring-[#006d5a]"
                   />
                 </div>
 
@@ -237,17 +249,36 @@ export default function LoginPage() {
                     <Lock className="size-4 text-[#a39e97]" />
                     Contraseña
                   </Label>
-                  <Input
-                    id="password"
-                    type="password"
-                    placeholder="Tu contraseña"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    autoComplete="current-password"
-                    disabled={loading}
-                    className="h-12 rounded-xl border-[#ebe6df] bg-[#faf8f5] text-[#3d2c24] placeholder:text-[#a39e97] focus-visible:ring-2 focus-visible:ring-[#006d5a]"
-                  />
+                  <div className="relative">
+                    <Input
+                      id="password"
+                      type={verClave ? 'text' : 'password'}
+                      placeholder="Tu contraseña"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      autoComplete="current-password"
+                      aria-invalid={!!errorLogin || undefined}
+                      aria-describedby={errorLogin ? 'login-error' : undefined}
+                      disabled={loading}
+                      className="h-12 rounded-xl border-[#ebe6df] bg-[#faf8f5] pr-12 text-[#3d2c24] placeholder:text-[#7d6c64] focus-visible:ring-2 focus-visible:ring-[#006d5a]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setVerClave((v) => !v)}
+                      aria-label={verClave ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                      aria-pressed={verClave}
+                      className="absolute inset-y-0 right-0 flex w-12 items-center justify-center rounded-r-xl text-[#7d6c64] hover:text-[#3d2c24] focus-visible:outline-2 focus-visible:outline-[#006d5a]"
+                    >
+                      {verClave ? <EyeOff className="size-5" aria-hidden="true" /> : <Eye className="size-5" aria-hidden="true" />}
+                    </button>
+                  </div>
                 </div>
+
+                {errorLogin && (
+                  <p id="login-error" role="alert" className="rounded-xl bg-[#fdecea] px-3 py-2 text-sm font-medium text-[#a12a26]">
+                    {errorLogin}
+                  </p>
+                )}
 
                 {/* Submit */}
                 <Button
@@ -273,7 +304,7 @@ export default function LoginPage() {
                 <button
                   type="button"
                   onClick={() => { setShowReset(true); setResetEmail(email) }}
-                  className="text-center text-xs font-medium text-[#006d5a] hover:underline"
+                  className="min-h-11 text-center text-sm font-medium text-[#006d5a] hover:underline"
                 >
                   ¿Olvidaste tu contraseña?
                 </button>
@@ -351,7 +382,7 @@ export default function LoginPage() {
                             onChange={(e) => setResetEmail(e.target.value)}
                             autoComplete="email"
                             disabled={resetLoading}
-                            className="h-12 rounded-xl border-[#ebe6df] bg-[#faf8f5] text-[#3d2c24] placeholder:text-[#a39e97] focus-visible:ring-2 focus-visible:ring-[#006d5a]"
+                            className="h-12 rounded-xl border-[#ebe6df] bg-[#faf8f5] text-[#3d2c24] placeholder:text-[#7d6c64] focus-visible:ring-2 focus-visible:ring-[#006d5a]"
                           />
                         </div>
 
@@ -390,4 +421,20 @@ export default function LoginPage() {
       </AnimatePresence>
     </div>
   )
+}
+
+/** Traduce los errores de Supabase Auth a mensajes claros en español. */
+function mensajeAuth(error: { message: string; code?: string; status?: number }): string {
+  const m = error.message.toLowerCase()
+  if (error.code === 'invalid_credentials' || m.includes('invalid login credentials')) {
+    return 'El correo o la contraseña no coinciden. Revisalos (podés tocar el ojo para ver la contraseña).'
+  }
+  if (error.code === 'email_not_confirmed' || m.includes('not confirmed')) {
+    return 'Tu correo todavía no está confirmado. Buscá el mail de bienvenida o pedile al encargado que te reenvíe la invitación.'
+  }
+  if (error.status === 429 || m.includes('rate limit') || m.includes('too many')) {
+    return 'Hubo demasiados intentos seguidos. Esperá unos minutos y probá de nuevo.'
+  }
+  if (m.includes('fetch') || m.includes('network')) return 'No pudimos conectarnos. Revisá internet y probá de nuevo.'
+  return 'No pudimos iniciar sesión. Probá de nuevo en un momento.'
 }

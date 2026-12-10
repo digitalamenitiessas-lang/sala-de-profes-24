@@ -212,6 +212,7 @@ export function BottomNav() {
                                 {child.href === '/tienda' && tiendaPendientes > 0 && (
                                   <span className="rounded-full bg-[#ea504c] px-1.5 text-[10px] font-bold text-white">
                                     {tiendaPendientes > 9 ? '9+' : tiendaPendientes}
+                      <span className="sr-only"> pendientes</span>
                                   </span>
                                 )}
                               </span>
@@ -257,11 +258,12 @@ export function BottomNav() {
               <Link
                 key={item.href}
                 href={item.href}
+                aria-current={active ? 'page' : undefined}
                 className={cn(
                   'relative flex min-w-0 flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-medium transition-all active:scale-90',
                   active
                     ? 'text-[#006d5a]'
-                    : 'text-[#a39e97] hover:text-foreground',
+                    : 'text-[#6f625b] hover:text-foreground',
                 )}
               >
                 <div className="relative flex size-11 items-center justify-center rounded-xl transition-all">
@@ -278,18 +280,21 @@ export function BottomNav() {
                     strokeWidth={active ? 2.25 : 1.75}
                   />
                   {showBadge && (
-                    <span className="absolute -right-1.5 -top-1 flex size-4.5 items-center justify-center rounded-full bg-[#ea504c] text-[9px] font-bold text-white shadow-sm">
+                    <span className="absolute -right-1.5 -top-1 flex size-4.5 items-center justify-center rounded-full bg-[#c2413d] text-[9px] font-bold text-white shadow-sm">
                       {unreadCount > 9 ? '9+' : unreadCount}
+                      <span className="sr-only"> sin leer</span>
                     </span>
                   )}
                   {showTiendaBadge && (
-                    <span className="absolute -right-1.5 -top-1 flex size-4.5 items-center justify-center rounded-full bg-[#ea504c] text-[9px] font-bold text-white shadow-sm">
+                    <span className="absolute -right-1.5 -top-1 flex size-4.5 items-center justify-center rounded-full bg-[#c2413d] text-[9px] font-bold text-white shadow-sm">
                       {tiendaPendientes > 9 ? '9+' : tiendaPendientes}
+                      <span className="sr-only"> pendientes</span>
                     </span>
                   )}
                   {showStockBadge && (
-                    <span className="absolute -right-1.5 -top-1 flex size-4.5 items-center justify-center rounded-full bg-[#ea504c] text-[9px] font-bold text-white shadow-sm">
+                    <span className="absolute -right-1.5 -top-1 flex size-4.5 items-center justify-center rounded-full bg-[#c2413d] text-[9px] font-bold text-white shadow-sm">
                       {stockAlertCount > 9 ? '9+' : stockAlertCount}
+                      <span className="sr-only"> alertas</span>
                     </span>
                   )}
                 </div>
@@ -325,7 +330,7 @@ export function BottomNav() {
                 {tiendaPendientes > 0 && !items.some((i) => i.href === '/tienda') && more && getAllMoreItems(more).some((c) => c.href === '/tienda') && (
                   <span
                     aria-label={`${tiendaPendientes} pedidos web por atender`}
-                    className="absolute -right-1.5 -top-1 flex size-4.5 items-center justify-center rounded-full bg-[#ea504c] text-[9px] font-bold text-white shadow-sm"
+                    className="absolute -right-1.5 -top-1 flex size-4.5 items-center justify-center rounded-full bg-[#c2413d] text-[9px] font-bold text-white shadow-sm"
                   >
                     {tiendaPendientes > 9 ? '9+' : tiendaPendientes}
                   </span>

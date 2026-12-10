@@ -58,7 +58,7 @@ export default function CambiarClavePage() {
           <h1 className="mt-4 font-display text-xl font-semibold text-[#3d2c24]">
             Cambiá tu contraseña
           </h1>
-          <p className="mt-2 text-sm text-[#a39e97]">
+          <p className="mt-2 text-sm text-[#7d6c64]">
             {profile?.first_name ? `Hola ${profile.first_name}, ` : ''}
             por seguridad necesitás crear una contraseña nueva antes de continuar.
           </p>
@@ -68,12 +68,15 @@ export default function CambiarClavePage() {
         <form onSubmit={handleSubmit} className="space-y-4">
           {/* New password */}
           <div className="space-y-1.5">
-            <label className="text-sm font-medium text-[#a39e97]">
+            <label htmlFor="clave-nueva" className="text-sm font-medium text-[#5c4f48]">
               Nueva contraseña
             </label>
             <div className="relative">
-              <Lock className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#a39e97]" />
+              <Lock className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#7d6c64]" />
               <input
+                id="clave-nueva"
+                autoComplete="new-password"
+                aria-describedby="clave-nueva-ayuda"
                 type={showPw ? 'text' : 'password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -84,24 +87,28 @@ export default function CambiarClavePage() {
               <button
                 type="button"
                 onClick={() => setShowPw(!showPw)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#a39e97] hover:text-[#3d2c24]"
+                aria-label={showPw ? 'Ocultar contraseñas' : 'Mostrar contraseñas'}
+                aria-pressed={showPw}
+                className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-[#7d6c64] hover:text-[#3d2c24]"
               >
-                {showPw ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                {showPw ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
               </button>
             </div>
             {password.length > 0 && password.length < 6 && (
-              <p className="text-xs text-[#ea504c]">Mínimo 6 caracteres</p>
+              <p id="clave-nueva-ayuda" className="text-xs text-[#a12a26]">Mínimo 6 caracteres</p>
             )}
           </div>
 
           {/* Confirm password */}
           <div className="space-y-1.5">
-            <label className="text-sm font-medium text-[#a39e97]">
+            <label htmlFor="clave-confirmar" className="text-sm font-medium text-[#5c4f48]">
               Confirmar contraseña
             </label>
             <div className="relative">
-              <Lock className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#a39e97]" />
+              <Lock className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#7d6c64]" />
               <input
+                id="clave-confirmar"
+                autoComplete="new-password"
                 type={showPw ? 'text' : 'password'}
                 value={confirm}
                 onChange={(e) => setConfirm(e.target.value)}

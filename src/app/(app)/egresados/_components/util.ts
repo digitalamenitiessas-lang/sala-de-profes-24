@@ -27,7 +27,7 @@ export function relativo(iso: string): string {
 }
 
 export const ESTADO_UI: Record<EstadoEgresado, { texto: string; clase: string }> = {
-  invitado: { texto: 'Falta aceptar el reglamento', clase: 'bg-[#fdf6ec] text-[#a8691c]' },
+  invitado: { texto: 'Falta aceptar el reglamento', clase: 'bg-[#fdf6ec] text-[#8a5410]' },
   activo: { texto: 'Activo', clase: 'bg-[#e8f5f1] text-[#006d5a]' },
   suspendido: { texto: 'Suspendido', clase: 'bg-[#fef2f2] text-[#c2413d]' },
   baja: { texto: 'De baja', clase: 'bg-[#f2efeb] text-[#7d6c64]' },

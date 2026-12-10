@@ -13,10 +13,15 @@ import { ESTADO_UI, fmtFecha, fmtFechaHora, postJson } from './util'
 
 type Central = Extract<PanelEgresados, { modo: 'central' }>
 
+/** Fecha AAAA-MM-DD en hora argentina (toISOString da UTC: después de las 21 h sería "mañana"). */
+function fechaAr(d = new Date()): string {
+  return d.toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' })
+}
+
 function enSeisMeses(): string {
   const d = new Date()
   d.setMonth(d.getMonth() + 6)
-  return d.toISOString().slice(0, 10)
+  return fechaAr(d)
 }
 
 export function Padron({ data, onCambio }: { data: Central; onCambio: () => void }) {
@@ -26,6 +31,11 @@ export function Padron({ data, onCambio }: { data: Central; onCambio: () => void
   const costoMes = data.lista.reduce((s, e) => s + e.monto_mes, 0)
   const visibles = data.lista.filter((e) => e.estado !== 'baja')
   const deBaja = data.lista.filter((e) => e.estado === 'baja')
+  const [busca, setBusca] = useState('')
+  const q = busca.trim().toLowerCase().replace(/^@/, '')
+  const filtrados = q
+    ? visibles.filter((e) => [e.nombre, e.instagram ?? '', e.email].some((v) => v.toLowerCase().replace(/^@/, '').includes(q)))
+    : visibles
 
   return (
     <div className="space-y-3">
@@ -33,13 +43,13 @@ export function Padron({ data, onCambio }: { data: Central; onCambio: () => void
         <div className="rounded-2xl bg-white p-3 ring-1 ring-[#ebe6df]">
           <p className="text-[11px] font-semibold uppercase tracking-wider text-[#7d6c64]">Cupo de abanderados</p>
           <p className="text-xl font-bold text-[#3d2c24]">
-            {ocupados} <span className="text-sm font-medium text-[#a39e97]">de {data.config.cupo}</span>
+            {ocupados} <span className="text-sm font-medium text-[#7d6c64]">de {data.config.cupo}</span>
           </p>
         </div>
         <div className="rounded-2xl bg-white p-3 ring-1 ring-[#ebe6df]">
           <p className="text-[11px] font-semibold uppercase tracking-wider text-[#7d6c64]">Costo este mes</p>
           <p className="text-xl font-bold text-[#3d2c24]">{fmtPesos(costoMes)}</p>
-          <p className="text-[10px] text-[#a39e97]">a precio de lista</p>
+          <p className="text-[10px] text-[#7d6c64]">a precio de lista</p>
         </div>
       </div>
 
@@ -61,8 +71,19 @@ export function Padron({ data, onCambio }: { data: Central; onCambio: () => void
         </p>
       )}
 
+      {visibles.length > 5 && (
+        <input
+          type="search"
+          value={busca}
+          onChange={(ev) => setBusca(ev.target.value)}
+          placeholder="Buscar por nombre, Instagram o email"
+          aria-label="Buscar abanderado"
+          className={INPUT}
+        />
+      )}
+
       <ul className="space-y-2">
-        {visibles.map((e) => (
+        {filtrados.map((e) => (
           <li key={e.id}>
             <Fila e={e} data={data} abierto={abierto === e.id} onToggle={() => setAbierto(abierto === e.id ? null : e.id)} onCambio={onCambio} />
           </li>
@@ -146,7 +167,7 @@ function Fila({
   e, data, abierto, onToggle, onCambio,
 }: { e: EgresadoStaff; data: Central; abierto: boolean; onToggle: () => void; onCambio: () => void }) {
   const est = ESTADO_UI[e.estado]
-  const vencido = !!e.vence_el && e.vence_el < new Date().toISOString().slice(0, 10)
+  const vencido = !!e.vence_el && e.vence_el < fechaAr()
   return (
     <div className={cn('rounded-2xl bg-white ring-1', abierto ? 'ring-[#006d5a]/40' : 'ring-[#ebe6df]')}>
       <button type="button" onClick={onToggle} aria-expanded={abierto} className="flex w-full items-center gap-3 p-3 text-left">
@@ -161,14 +182,14 @@ function Fila({
             <span className={cn('rounded-full px-2 py-0.5 text-[10px] font-semibold', est.clase)}>{est.texto}</span>
             {vencido && <span className="rounded-full bg-[#fef2f2] px-2 py-0.5 text-[10px] font-semibold text-[#c2413d]">Vencida</span>}
             {e.contenidos_pendientes > 0 && (
-              <span className="rounded-full bg-[#fdf6ec] px-2 py-0.5 text-[10px] font-semibold text-[#a8691c]">
+              <span className="rounded-full bg-[#fdf6ec] px-2 py-0.5 text-[10px] font-semibold text-[#8a5410]">
                 Debe {e.contenidos_pendientes} {e.contenidos_pendientes === 1 ? 'posteo' : 'posteos'}
               </span>
             )}
             {!e.foto_url && <span className="rounded-full bg-[#f2efeb] px-2 py-0.5 text-[10px] font-semibold text-[#7d6c64]">Sin foto</span>}
           </span>
         </span>
-        <ChevronDown className={cn('size-4 shrink-0 text-[#a39e97] transition-transform', abierto && 'rotate-180')} aria-hidden />
+        <ChevronDown className={cn('size-4 shrink-0 text-[#7d6c64] transition-transform', abierto && 'rotate-180')} aria-hidden />
       </button>
       {abierto && <Detalle e={e} data={data} onCambio={onCambio} />}
     </div>
@@ -185,7 +206,7 @@ function Detalle({ e, data, onCambio }: { e: EgresadoStaff; data: Central; onCam
     notas: e.notas ?? '',
   })
   const [ocupado, setOcupado] = useState<string | null>(null)
-  const [permiso, setPermiso] = useState({ fecha: new Date().toISOString().slice(0, 10), acompanante: '' })
+  const [permiso, setPermiso] = useState({ fecha: fechaAr(), acompanante: '' })
   const archivo = useRef<HTMLInputElement>(null)
   const set = (k: keyof typeof f) => (ev: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF({ ...f, [k]: ev.target.value })
   const permisos = data.permisos.filter((p) => p.egresado_id === e.id)
@@ -241,7 +262,7 @@ function Detalle({ e, data, onCambio }: { e: EgresadoStaff; data: Central; onCam
           >
             <ImagePlus className="size-4" aria-hidden /> {ocupado === 'foto' ? 'Subiendo…' : e.foto_url ? 'Cambiar foto' : 'Cargar foto'}
           </button>
-          <p className="text-[10px] text-[#a39e97]">La caja la usa para reconocerlo. Que se le vea bien la cara.</p>
+          <p className="text-[10px] text-[#7d6c64]">La caja la usa para reconocerlo. Que se le vea bien la cara.</p>
         </div>
         <input
           ref={archivo}
@@ -284,7 +305,7 @@ function Detalle({ e, data, onCambio }: { e: EgresadoStaff; data: Central; onCam
               {fmtFecha(p.fecha)} · {p.acompanante || 'acompañante'} {p.usado ? '(ya lo usó)' : ''}
             </span>
             {!p.usado && (
-              <button type="button" onClick={() => void accion('bp', { accion: 'borrar_permiso', id: p.id }, 'Permiso borrado')} className="text-[11px] font-semibold text-[#c2413d]">
+              <button type="button" onClick={() => void accion('bp', { accion: 'borrar_permiso', id: p.id }, 'Permiso borrado')} aria-label={`Quitar el permiso del ${fmtFecha(p.fecha)}`} className="min-h-10 px-2 text-xs font-semibold text-[#a12a26]">
                 Quitar
               </button>
             )}
@@ -321,7 +342,7 @@ function Detalle({ e, data, onCambio }: { e: EgresadoStaff; data: Central; onCam
               const motivo = window.prompt('¿Por qué se suspende? (lo ve en su libreta)')
               if (motivo !== null) void accion('suspender', { accion: 'estado', id: e.id, estado: 'suspendido', motivo }, 'Libreta suspendida')
             }}
-            className="h-10 rounded-xl px-3 text-xs font-semibold text-[#a8691c] ring-1 ring-[#ebe6df]"
+            className="h-10 rounded-xl px-3 text-xs font-semibold text-[#8a5410] ring-1 ring-[#ebe6df]"
           >
             Suspender
           </button>

@@ -26,6 +26,8 @@ export function Escaner({ onRegistrado }: { onRegistrado?: () => void }) {
   const [buscando, setBuscando] = useState(false)
   const [camara, setCamara] = useState(false)
   const [errorCamara, setErrorCamara] = useState<string | null>(null)
+  // Aviso que queda a la vista (en la caja, con ruido, un toast se pierde)
+  const [aviso, setAviso] = useState<string | null>(null)
   const video = useRef<HTMLVideoElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const stream = useRef<MediaStream | null>(null)
@@ -46,6 +48,7 @@ export function Escaner({ onRegistrado }: { onRegistrado?: () => void }) {
       setBuscando(true)
       try {
         const r = await postJson<{ ficha: Ficha }>('/api/egresados/escanear', { accion: 'verificar', codigo: texto })
+        setAviso(null)
         setFicha(r.ficha)
         try {
           navigator.vibrate?.(r.ficha.puede_consumir ? 60 : [120, 60, 120])
@@ -54,7 +57,12 @@ export function Escaner({ onRegistrado }: { onRegistrado?: () => void }) {
         }
         apagar()
       } catch (e) {
-        errorToast('No se pudo leer la libreta', e)
+        setAviso(e instanceof Error && e.message ? e.message : 'No se pudo leer la libreta. Pedile que la abra de nuevo.')
+        try {
+          navigator.vibrate?.([120, 60, 120])
+        } catch {
+          /* sin vibración */
+        }
       } finally {
         setBuscando(false)
         // Un respiro para no reintentar el mismo QR inválido en cada cuadro.
@@ -66,6 +74,7 @@ export function Escaner({ onRegistrado }: { onRegistrado?: () => void }) {
 
   async function prender() {
     setErrorCamara(null)
+    setAviso(null)
     setFicha(null)
     try {
       const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
@@ -138,7 +147,7 @@ export function Escaner({ onRegistrado }: { onRegistrado?: () => void }) {
             >
               <CameraOff className="size-4" aria-hidden /> Apagar
             </button>
-            {buscando && <p className="absolute inset-x-0 bottom-3 text-center text-sm font-semibold text-white">Leyendo…</p>}
+            <p role="status" className="absolute inset-x-0 bottom-3 text-center text-sm font-semibold text-white">{buscando ? 'Leyendo…' : ''}</p>
           </div>
         ) : (
           <button
@@ -153,7 +162,20 @@ export function Escaner({ onRegistrado }: { onRegistrado?: () => void }) {
         )}
         <canvas ref={canvas} className="hidden" />
       </div>
-      {errorCamara && <p className="text-xs font-semibold text-[#c2413d]">{errorCamara}</p>}
+      {errorCamara && (
+        <p role="alert" className="rounded-xl bg-[#fdecea] px-3 py-2 text-sm font-semibold text-[#a12a26]">
+          {errorCamara}
+        </p>
+      )}
+      {aviso && (
+        <div role="alert" className="flex items-start gap-2 rounded-xl bg-[#fdecea] px-3 py-3 text-sm font-semibold text-[#a12a26]">
+          <XCircle className="mt-0.5 size-5 shrink-0" aria-hidden />
+          <span className="flex-1">{aviso}</span>
+          <button type="button" onClick={() => setAviso(null)} className="-my-1 h-9 shrink-0 rounded-lg px-2 text-xs underline">
+            Cerrar
+          </button>
+        </div>
+      )}
 
       <form
         onSubmit={(e) => {
@@ -192,7 +214,7 @@ function Beneficio({ titulo, d }: { titulo: string; d: { disponible: boolean; mo
   return (
     <div className={cn('rounded-xl px-3 py-2', d.disponible ? 'bg-[#e8f5f1]' : 'bg-[#f2efeb]')}>
       <p className="flex items-center gap-1.5 text-sm font-semibold text-[#3d2c24]">
-        {d.disponible ? <CheckCircle2 className="size-4 text-[#006d5a]" aria-hidden /> : <XCircle className="size-4 text-[#a39e97]" aria-hidden />}
+        {d.disponible ? <CheckCircle2 className="size-4 text-[#006d5a]" aria-hidden /> : <XCircle className="size-4 text-[#7d6c64]" aria-hidden />}
         {titulo}
       </p>
       <p className="text-[11px] text-[#7d6c64]">{d.disponible ? 'Le corresponde hoy' : d.motivo}</p>
@@ -210,6 +232,13 @@ function FichaCanje({
   const [acompanante, setAcompanante] = useState(false)
   const [guardando, setGuardando] = useState(false)
   const [hecho, setHecho] = useState(false)
+  const veredicto = useRef<HTMLDivElement>(null)
+  const otro = useRef<HTMLButtonElement>(null)
+  // El foco va al veredicto al leer, y a "Escanear otra" al registrar (el botón anterior desaparece).
+  useEffect(() => veredicto.current?.focus(), [])
+  useEffect(() => {
+    if (hecho) otro.current?.focus()
+  }, [hecho])
 
   const noPuede =
     !ficha.puede_consumir || (tipo === 'carta' && !ficha.hoy.carta.disponible) || (tipo === 'menu' && !ficha.hoy.menu.disponible)
@@ -240,9 +269,11 @@ function FichaCanje({
   return (
     <div className="space-y-3">
       <div
+        ref={veredicto}
+        tabIndex={-1}
         role="status"
         className={cn(
-          'flex items-center gap-3 rounded-2xl px-4 py-4 text-white',
+          'flex items-center gap-3 rounded-2xl px-4 py-4 text-white outline-none',
           ficha.puede_consumir ? 'bg-[#006d5a]' : 'bg-[#c2413d]',
         )}
       >
@@ -273,11 +304,11 @@ function FichaCanje({
             {ficha.instagram ? ` · @${ficha.instagram}` : ''}
           </p>
           {ficha.contenidos_pendientes > 0 && (
-            <p className="mt-1 text-[11px] font-semibold text-[#a8691c]">
+            <p className="mt-1 text-[11px] font-semibold text-[#8a5410]">
               Debe {ficha.contenidos_pendientes} {ficha.contenidos_pendientes === 1 ? 'publicación' : 'publicaciones'}
             </p>
           )}
-          <p className="mt-1 text-[11px] text-[#a39e97]">Compará la foto con la persona.</p>
+          <p className="mt-1 text-[11px] text-[#7d6c64]">Compará la foto con la persona.</p>
         </div>
       </div>
 
@@ -305,7 +336,7 @@ function FichaCanje({
           <CheckCircle2 className="mx-auto size-8 text-[#006d5a]" aria-hidden />
           <p className="text-sm font-bold text-[#3d2c24]">Listo, quedó registrado</p>
           <p className="text-xs text-[#7d6c64]">Cargalo en Fudo con el medio de pago &quot;Abanderados&quot; al precio de lista.</p>
-          <button type="button" onClick={onOtro} className="mx-auto flex h-11 items-center gap-1.5 rounded-xl bg-white px-4 text-sm font-semibold text-[#3d2c24] ring-1 ring-[#ebe6df]">
+          <button ref={otro} type="button" onClick={onOtro} className="mx-auto flex h-11 items-center gap-1.5 rounded-xl bg-white px-4 text-sm font-semibold text-[#3d2c24] ring-1 ring-[#ebe6df]">
             <RotateCcw className="size-4" aria-hidden /> Escanear otra libreta
           </button>
         </div>
@@ -330,9 +361,9 @@ function FichaCanje({
               ))}
             </div>
             <div className="grid grid-cols-[1fr_8rem] gap-2">
-              <input value={detalle} onChange={(e) => setDetalle(e.target.value)} placeholder="Qué plato o producto" className={INPUT} />
+              <input value={detalle} onChange={(e) => setDetalle(e.target.value)} placeholder="Qué plato o producto" aria-label="Qué plato o producto" className={INPUT} />
               <input
-                inputMode="numeric"
+                inputMode="decimal"
                 value={monto}
                 onChange={(e) => setMonto(e.target.value.replace(/[^\d.,]/g, ''))}
                 placeholder="Precio $"
@@ -357,7 +388,7 @@ function FichaCanje({
             >
               {guardando ? 'Registrando…' : `Registrar ${NOMBRE_CANJE[tipo].toLowerCase()}`}
             </button>
-            <p className="text-[11px] text-[#a39e97]">
+            <p className="text-[11px] text-[#7d6c64]">
               El precio es el de lista: sirve para saber cuánto cuesta el programa. Con el plato o el menú se le
               pide que suba su publicación; lo ve en su libreta.
             </p>
@@ -375,7 +406,7 @@ function FichaCanje({
                   {NOMBRE_CANJE[c.tipo]}
                   {c.detalle ? ` · ${c.detalle}` : ''}
                 </span>
-                <span className="shrink-0 text-[#a39e97]">
+                <span className="shrink-0 text-[#7d6c64]">
                   {NOMBRE_SUCURSAL[c.sucursal]} · {fmtFechaHora(c.created_at)}
                 </span>
               </li>

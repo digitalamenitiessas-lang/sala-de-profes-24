@@ -125,13 +125,15 @@ const MENSAJE_OK: Record<AccionVenta, string> = {
 
 export default function TiendaPage() {
   const { profile, loading: cargandoPerfil } = useProfileContext()
-  const [tab, setTab] = useState<EstadoVenta>('pendiente_pago')
+  const [tabElegida, setTab] = useState<EstadoVenta | null>(null)
   const [panel, setPanel] = useState<Panel | null>(null)
   const [busqueda, setBusqueda] = useState('')
   const ahora = useAhora()
 
   const puedeVer = ROLES_TIENDA.has(profile?.role ?? '')
   const esManager = isManagerOrAbove(profile?.role)
+  // Quien cobra arranca en "Por cobrar"; el resto del equipo, en lo que tiene que preparar.
+  const tab: EstadoVenta = tabElegida ?? (esManager ? 'pendiente_pago' : 'pagado')
 
   const { data, error, isLoading, isValidating, mutate } = useSWR<RespuestaVentasStaff>(
     puedeVer ? `/api/tienda/ventas?estado=${tab}` : null,

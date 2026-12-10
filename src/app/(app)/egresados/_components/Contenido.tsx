@@ -37,7 +37,7 @@ function Grupo({ titulo, vacio, items, render }: { titulo: string; vacio: string
       <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#7d6c64]">
         {titulo} {items.length > 0 && `(${items.length})`}
       </h3>
-      {items.length === 0 ? <p className="text-xs text-[#a39e97]">{vacio}</p> : <ul className="space-y-2">{items.map(render)}</ul>}
+      {items.length === 0 ? <p className="text-xs text-[#7d6c64]">{vacio}</p> : <ul className="space-y-2">{items.map(render)}</ul>}
     </section>
   )
 }
@@ -73,7 +73,7 @@ function Item({ c, onCambio, puedeRevisar }: { c: ContenidoStaff; onCambio: () =
       <p className="text-[11px] text-[#7d6c64]">
         {c.canje ? `${NOMBRE_CANJE[c.canje.tipo]} en ${NOMBRE_SUCURSAL[c.canje.sucursal]} el ${fmtFechaHora(c.canje.fecha)}` : 'Consumo anulado'}
       </p>
-      <p className={cn('text-[11px] font-semibold', vencida || c.estado === 'rechazado' ? 'text-[#c2413d]' : 'text-[#a8691c]')}>
+      <p className={cn('text-[11px] font-semibold', vencida || c.estado === 'rechazado' ? 'text-[#c2413d]' : 'text-[#8a5410]')}>
         {c.estado === 'enviado' && c.enviado_at
           ? `La subió ${relativo(c.enviado_at)}`
           : c.estado === 'rechazado'

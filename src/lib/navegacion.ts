@@ -107,6 +107,14 @@ const SOCIO_MORE: ExpandableNavItem = {
   icon: MoreHorizontal,
   groups: [
     {
+      label: 'Personal',
+      items: [
+        { label: 'Mi turno', href: '/mi-turno', icon: Clock, description: 'Fichar entrada y salida' },
+        { label: 'Avisos', href: '/notificaciones', icon: Bell, description: 'Novedades y mensajes para vos' },
+        { label: 'Horarios', href: '/mis-horarios', icon: Calendar, description: 'Mis turnos y con quién trabajo' },
+      ],
+    },
+    {
       label: 'Equipo',
       items: [
         { label: 'Equipo y turnos', href: '/equipo', icon: Users, description: 'Presentes, roles y planificación semanal' },
@@ -149,6 +157,14 @@ const ENCARGADO_MORE: ExpandableNavItem = {
   label: 'Más',
   icon: MoreHorizontal,
   groups: [
+    {
+      label: 'Personal',
+      items: [
+        { label: 'Mi turno', href: '/mi-turno', icon: Clock, description: 'Fichar entrada y salida' },
+        { label: 'Avisos', href: '/notificaciones', icon: Bell, description: 'Novedades y mensajes para vos' },
+        { label: 'Horarios', href: '/mis-horarios', icon: Calendar, description: 'Mis turnos y con quién trabajo' },
+      ],
+    },
     {
       label: 'Equipo',
       items: [
@@ -242,6 +258,13 @@ const BARISTA_MORE: ExpandableNavItem = {
   icon: MoreHorizontal,
   groups: [
     {
+      label: 'Caja',
+      items: [
+        { label: 'Escanear libreta', href: '/egresados', icon: Award, description: 'Abanderados: leer el QR y registrar lo que consumen' },
+        { label: 'Tienda web', href: '/tienda', icon: ShoppingBag, description: 'Pedidos de la web para preparar y entregar' },
+      ],
+    },
+    {
       label: 'Herramientas',
       items: [
         { label: 'Tolva', href: '/tolva', icon: Coffee, description: 'Control de la tolva del día' },
@@ -251,8 +274,6 @@ const BARISTA_MORE: ExpandableNavItem = {
         { label: 'Descartables', href: '/stock?area=descartables', icon: Package, description: 'Contar vasos y tapas · avisar faltantes' },
         { label: 'Horarios', href: '/mis-horarios', icon: Calendar, description: 'Mis turnos y con quién trabajo' },
         { label: 'Vajilla', href: '/vajilla', icon: Wine, description: 'Controlar roturas y faltantes' },
-        { label: 'Tienda web', href: '/tienda', icon: ShoppingBag, description: 'Ventas de la web: cobrar, enviar y entregar' },
-        { label: 'Egresados', href: '/egresados', icon: Award, description: 'Abanderados: escanear la libreta y ver los consumos' },
         { label: 'La Vieja', href: '/asistente', icon: Bot, description: 'Consultar por chat' },
       ],
     },

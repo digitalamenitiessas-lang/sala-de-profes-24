@@ -62,13 +62,24 @@ export function Reglamento({ data, esSocio, onCambio }: { data: Central; esSocio
     }
   }
 
+  const [guardandoConfig, setGuardandoConfig] = useState(false)
   async function guardarConfig() {
+    if (guardandoConfig) return
+    setGuardandoConfig(true)
     try {
-      await postJson('/api/egresados', { accion: 'config', ...config })
+      // Un campo vacío no se guarda como 0: vuelve al mínimo permitido
+      await postJson('/api/egresados', {
+        accion: 'config',
+        cupo: Math.max(1, config.cupo || 1),
+        horas_contenido: Math.max(1, config.horas_contenido || 1),
+        vencidas_para_suspender: Math.max(0, config.vencidas_para_suspender || 0),
+      })
       successToast('Ajustes guardados')
       onCambio()
     } catch (e) {
       errorToast('No se pudo guardar', e)
+    } finally {
+      setGuardandoConfig(false)
     }
   }
 
@@ -112,7 +123,7 @@ export function Reglamento({ data, esSocio, onCambio }: { data: Central; esSocio
         )}
       </Campo>
       {tieneBorrador && esSocio && (
-        <p className="flex items-center gap-1.5 text-xs font-semibold text-[#a8691c]">
+        <p className="flex items-center gap-1.5 text-xs font-semibold text-[#8a5410]">
           <AlertTriangle className="size-4" aria-hidden /> Sacá la línea &quot;BORRADOR&quot; cuando esté revisado.
         </p>
       )}
@@ -126,7 +137,7 @@ export function Reglamento({ data, esSocio, onCambio }: { data: Central; esSocio
           {guardando ? 'Publicando…' : r ? `Publicar versión ${r.version + 1}` : 'Publicar versión 1'}
         </button>
       ) : (
-        <p className="text-xs text-[#a39e97]">El reglamento lo publica un socio.</p>
+        <p className="text-xs text-[#7d6c64]">El reglamento lo publica un socio.</p>
       )}
 
       {esSocio && (
@@ -140,8 +151,8 @@ export function Reglamento({ data, esSocio, onCambio }: { data: Central; esSocio
             <Campo label="Horas">{(id) => <input id={id} type="number" min={1} value={config.horas_contenido} onChange={(e) => setConfig({ ...config, horas_contenido: Number(e.target.value) })} className={INPUT} />}</Campo>
             <Campo label="Suspende con">{(id) => <input id={id} type="number" min={0} value={config.vencidas_para_suspender} onChange={(e) => setConfig({ ...config, vencidas_para_suspender: Number(e.target.value) })} className={INPUT} />}</Campo>
           </div>
-          <button type="button" onClick={() => void guardarConfig()} className="h-11 w-full rounded-xl bg-[#006d5a] text-sm font-semibold text-white">
-            Guardar ajustes
+          <button type="button" onClick={() => void guardarConfig()} disabled={guardandoConfig} aria-busy={guardandoConfig || undefined} className="h-11 w-full rounded-xl bg-[#006d5a] text-sm font-semibold text-white disabled:opacity-60">
+            {guardandoConfig ? 'Guardando…' : 'Guardar ajustes'}
           </button>
         </Seccion>
       )}

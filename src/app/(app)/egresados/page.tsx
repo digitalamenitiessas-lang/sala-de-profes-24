@@ -85,7 +85,7 @@ export default function EgresadosPage() {
           <button
             key={t.key}
             type="button"
-            aria-pressed={tab === t.key}
+            aria-current={tab === t.key ? 'page' : undefined}
             onClick={() => setTab(t.key)}
             className={cn(
               'relative flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-semibold',
@@ -95,7 +95,10 @@ export default function EgresadosPage() {
             <t.icon className="size-4" aria-hidden />
             {t.label}
             {!!t.badge && (
-              <span className="absolute right-1.5 top-1 rounded-full bg-[#ea504c] px-1.5 text-[10px] font-bold text-white">{t.badge}</span>
+              <span className="absolute right-1.5 top-1 rounded-full bg-[#c2413d] px-1.5 text-[10px] font-bold text-white">
+                {t.badge}
+                <span className="sr-only"> por revisar</span>
+              </span>
             )}
           </button>
         ))}
