@@ -15,25 +15,46 @@ const TITULO_BORRADOR = 'Reglamento de Abanderados de La Vieja Escuela'
 
 const BORRADOR = `BORRADOR PARA REVISAR ANTES DE PUBLICAR
 
-1. Qué es. El programa Abanderados de La Vieja Escuela (en adelante, "LVE") invita a personas que crean contenido a disfrutar de beneficios en los locales de Santa Fe 746 y de 24 de Septiembre y Chacabuco, San Miguel de Tucumán, a cambio de publicar contenido sobre su experiencia.
+1. Organizador y objeto. El programa "Abanderados de La Vieja Escuela" (el "Programa") lo organiza [COMPLETAR: razón social y CUIT], titular de La Vieja Escuela ("LVE"), con locales en Santa Fe 746 y en 24 de Septiembre y Chacabuco, San Miguel de Tucumán. El Programa invita a personas que crean contenido en redes sociales (cada una, un "Abanderado") a recibir beneficios en los locales a cambio de contar su experiencia en sus redes. La participación es por invitación de LVE, voluntaria y gratuita.
 
-2. Beneficios. Mientras la libreta esté activa, el Abanderado puede consumir, para sí mismo: (a) un plato a la carta por semana, de lunes a domingo; y (b) el menú del día, de lunes a viernes, una vez por día. LVE podrá enviarle café y productos nuevos para que los pruebe. Los beneficios no son acumulables, no se canjean por dinero y no incluyen bebidas alcohólicas salvo que LVE lo indique.
+2. Requisitos. Para participar hay que ser mayor de 18 años, tener una cuenta pública de Instagram y aceptar este reglamento desde la libreta digital. Los lugares son limitados (cupo fijado por LVE) y LVE elige a quién invita.
 
-3. Credencial. El beneficio se usa mostrando el código QR de la libreta digital en laviejaescuelabar.com.ar/libreta. El QR cambia cada 30 segundos y el personal compara la foto con la persona. La libreta es personal e intransferible: no se puede prestar ni usar para otra persona.
+3. Naturaleza de la relación. El Programa es un acuerdo de colaboración de canje. No crea relación laboral, de dependencia, sociedad, mandato ni representación entre LVE y el Abanderado. El Abanderado no recibe sueldo ni dinero, no tiene horarios ni exclusividad, y puede colaborar con otras marcas.
 
-4. Acompañantes. Solo se puede ir con un acompañante con autorización previa de LVE ("Permiso del Director") para una fecha determinada. Lo que consuma el acompañante se paga, salvo que el permiso diga otra cosa.
+4. Beneficios. Mientras la libreta esté activa, el Abanderado puede consumir, para sí:
+a) un plato a la carta por semana (la semana va de lunes a domingo y el beneficio se renueva cada lunes); y
+b) el menú del día, de lunes a viernes, una vez por día.
+LVE puede, además, invitarle a probar productos nuevos o enviarle café. Los beneficios valen en el horario de atención de cada local y según disponibilidad; no incluyen bebidas alcohólicas salvo que LVE lo indique; no son acumulables (lo que no se usa en la semana o en el día se pierde), no se canjean por dinero ni por otros productos y no se pueden ceder. LVE puede excluir fechas especiales avisando con anticipación por la libreta o por email. La propina es voluntaria.
 
-5. Contenido. Por cada plato a la carta o menú del día, el Abanderado se compromete a publicar al menos una historia o publicación en sus redes donde se vea el producto y se mencione a @laviejaescuelatuc, dentro de las 48 horas siguientes, y a cargar el link en su libreta. LVE puede pedir que se corrija o rechazar una publicación que no cumpla.
+5. Libreta digital. El beneficio se usa mostrando el código QR de la libreta en laviejaescuelabar.com.ar/libreta. El código cambia cada 30 segundos, por lo que no sirven capturas de pantalla. El personal compara la foto de la libreta con la persona y puede pedir un documento. La libreta es personal e intransferible: no se presta ni se usa para otra persona. El código de ingreso que llega por email no se comparte con nadie. Si el Abanderado cree que alguien usó o vio su libreta, tiene que avisar a LVE para que genere un QR nuevo.
 
-6. Uso del contenido. El Abanderado autoriza a LVE a compartir, republicar y usar en sus redes y en su web el contenido publicado sobre LVE, mencionando su autoría, sin pago adicional y por el tiempo que dure el programa y 12 meses más.
+6. Acompañantes. Para ir con un acompañante hace falta una autorización previa de LVE para una fecha determinada (el "Permiso del Director"), que se pide a LVE y aparece en la libreta. Lo que consuma el acompañante se paga, salvo que el permiso diga otra cosa.
 
-7. Incumplimiento. Si acumula dos publicaciones vencidas o rechazadas, la libreta se suspende automáticamente. LVE puede suspender o dar de baja la libreta ante un uso indebido, un trato inadecuado al personal o cualquier conducta que afecte la imagen de LVE.
+7. Contenido a publicar. Por cada beneficio usado (plato a la carta o menú del día), el Abanderado se compromete a:
+a) publicar, dentro de las 48 horas, al menos una historia, publicación o reel en Instagram donde se vea el producto o el local;
+b) mencionar a @laviejaescuelatuc y, si es posible, la ubicación del local;
+c) identificar la publicación como colaboración (por ejemplo, con la herramienta de colaboración pagada de Instagram o con "#canje"), para que sus seguidores sepan que hay un beneficio de por medio;
+d) no borrar ni archivar publicaciones y reels antes de 30 días; y
+e) cargar el link de la publicación en su libreta.
+La opinión del Abanderado es libre y LVE no le pide que diga nada en particular. Sí le pide que lo publicado sea verdadero, que respete a las personas y que no muestre a otros clientes o al personal sin su permiso. LVE revisa cada publicación y puede aprobarla o pedir que se corrija, indicando el motivo en la libreta.
 
-8. Vigencia. La libreta dura hasta la fecha de vencimiento que figura en ella (en principio, un semestre) y puede renovarse por decisión de LVE. El Abanderado puede darse de baja cuando quiera, avisando a LVE. LVE puede modificar o terminar el programa avisando por email; si este reglamento cambia, se pide aceptar la nueva versión para seguir usando la libreta.
+8. Autorización de uso de imagen y contenido. El Abanderado conserva la autoría de su contenido. Autoriza a LVE, en forma gratuita y no exclusiva, a compartir, republicar y mostrar en sus redes sociales, su web y sus locales el contenido que publique sobre LVE, incluida su imagen y su voz, siempre mencionando su autoría. La autorización dura mientras participe del Programa y 12 meses más. LVE no puede usar el contenido en publicidad paga ni modificarlo de forma que cambie su sentido sin acuerdo aparte. Lo ya publicado por LVE durante ese plazo puede quedar en sus redes como archivo.
 
-9. Datos personales. LVE guarda el nombre, email, teléfono, usuario de Instagram, foto y el historial de consumos para administrar el programa. No los comparte con terceros. El titular puede pedir acceso, corrección o supresión de sus datos escribiendo a LVE (Ley 25.326).
+9. Incumplimientos y suspensión.
+a) Si el Abanderado acumula 2 publicaciones vencidas o rechazadas, la libreta se suspende automáticamente hasta que LVE la reactive.
+b) LVE puede suspender o dar de baja la libreta, indicando el motivo, si el Abanderado presta la libreta, la usa para otra persona, la falsifica o la usa de forma indebida; trata mal al personal o a otros clientes; publica contenido falso, ofensivo o que dañe la imagen de LVE; o incumple este reglamento.
+c) Mientras la libreta esté suspendida no se pueden usar los beneficios. Si LVE la reactiva, se dejan sin efecto las publicaciones adeudadas.
+d) Los beneficios ya usados no generan deuda en dinero: la consecuencia del incumplimiento es la suspensión o la baja.
 
-10. Aceptación. La aceptación de este reglamento se hace en forma electrónica desde la libreta, escribiendo nombre y apellido. Se registran la fecha, la hora, la IP, el dispositivo y una huella digital (SHA-256) del texto aceptado, y se envía una copia por email.`
+10. Vigencia y baja. La libreta vence en la fecha que figura en ella, que en principio es de seis meses, y LVE puede renovarla. El Abanderado puede dejar el Programa cuando quiera, avisando a LVE. LVE puede modificar o terminar el Programa avisando por email con al menos 7 días de anticipación, salvo los casos del punto 9.b, que tienen efecto inmediato.
+
+11. Cambios al reglamento. Si este reglamento cambia, la libreta pide leer y aceptar la nueva versión antes de seguir usándola. Si el Abanderado no la acepta, puede dejar el Programa sin ninguna consecuencia.
+
+12. Datos personales. LVE guarda el nombre, email, teléfono, usuario de Instagram, foto, el historial de consumos y de publicaciones, y el registro de aceptación de este reglamento, solo para administrar el Programa y cumplir sus obligaciones. No los vende ni los comparte con terceros, salvo con los proveedores que alojan los sistemas, con las mismas reservas. El titular puede pedir acceso, corrección o supresión de sus datos escribiendo a [COMPLETAR: email de contacto] (Ley 25.326). La Agencia de Acceso a la Información Pública, órgano de control de la Ley 25.326, atiende las denuncias y reclamos por incumplimiento de las normas sobre datos personales.
+
+13. Aceptación electrónica. Este reglamento se acepta en forma electrónica desde la libreta, marcando la casilla y escribiendo nombre y apellido. Se registran la fecha, la hora, la dirección IP, el dispositivo y una huella digital (SHA-256) del texto aceptado, y se envía una copia por email. Esta aceptación tiene el valor de una firma electrónica (Ley 25.506 y Código Civil y Comercial de la Nación).
+
+14. Ley aplicable y consultas. Este reglamento se rige por las leyes de la República Argentina. Ante cualquier duda o reclamo, el Abanderado puede escribir a [COMPLETAR: email de contacto] o hablar con el encargado del local; las partes intentarán resolverlo de buena fe. Si no hay acuerdo, son competentes los tribunales ordinarios de San Miguel de Tucumán.`
 
 export function Reglamento({ data, esSocio, onCambio }: { data: Central; esSocio: boolean; onCambio: () => void }) {
   const r = data.reglamento
@@ -45,7 +66,7 @@ export function Reglamento({ data, esSocio, onCambio }: { data: Central; esSocio
   const cambio = !r || titulo.trim() !== r.titulo || texto.trim() !== r.texto
   const aceptaron = r ? data.lista.filter((e) => e.reglamento_version === r.version).length : 0
   const activos = data.lista.filter((e) => e.estado !== 'baja').length
-  const tieneBorrador = texto.includes('BORRADOR')
+  const tieneBorrador = texto.includes('BORRADOR') || texto.includes('[COMPLETAR')
 
   async function publicar() {
     const si = await preguntar({
@@ -131,7 +152,7 @@ export function Reglamento({ data, esSocio, onCambio }: { data: Central; esSocio
       </Campo>
       {tieneBorrador && esSocio && (
         <p className="flex items-center gap-1.5 text-xs font-semibold text-[#8a5410]">
-          <AlertTriangle className="size-4" aria-hidden /> Sacá la línea &quot;BORRADOR&quot; cuando esté revisado.
+          <AlertTriangle className="size-4" aria-hidden /> Completá lo que dice [COMPLETAR…] y sacá la línea &quot;BORRADOR&quot; cuando esté revisado.
         </p>
       )}
       {esSocio ? (
