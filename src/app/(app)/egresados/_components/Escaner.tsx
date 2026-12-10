@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import jsQR from 'jsqr'
-import { Camera, CameraOff, CheckCircle2, Keyboard, RotateCcw, ShieldAlert, UserPlus, XCircle } from 'lucide-react'
+import { Camera, CameraOff, CheckCircle2, Clock, Keyboard, RotateCcw, ShieldAlert, UserPlus, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
+import { playSchoolBell } from '@/lib/sounds'
 import { cn } from '@/lib/utils'
 import { errorToast } from '@/lib/toast-helpers'
 import { NOMBRE_CANJE, NOMBRE_SUCURSAL, NOMBRE_TIPO, type Ficha, type TipoCanje } from '@/lib/egresados/tipos'
@@ -46,6 +47,11 @@ export function Escaner({ onRegistrado }: { onRegistrado?: () => void }) {
       try {
         const r = await postJson<{ ficha: Ficha }>('/api/egresados/escanear', { accion: 'verificar', codigo: texto })
         setFicha(r.ficha)
+        try {
+          navigator.vibrate?.(r.ficha.puede_consumir ? 60 : [120, 60, 120])
+        } catch {
+          /* sin vibración */
+        }
         apagar()
       } catch (e) {
         errorToast('No se pudo leer la libreta', e)
@@ -221,6 +227,7 @@ function FichaCanje({
       })
       onActualizar(r.ficha)
       setHecho(true)
+      playSchoolBell()
       toast.success(`${NOMBRE_CANJE[tipo]} registrado`, { description: 'En Fudo cargalo con el medio de pago "Abanderados".' })
       onRegistrado?.()
     } catch (e) {
@@ -232,6 +239,31 @@ function FichaCanje({
 
   return (
     <div className="space-y-3">
+      <div
+        role="status"
+        className={cn(
+          'flex items-center gap-3 rounded-2xl px-4 py-4 text-white',
+          ficha.puede_consumir ? 'bg-[#006d5a]' : 'bg-[#c2413d]',
+        )}
+      >
+        {ficha.puede_consumir ? <CheckCircle2 className="size-9 shrink-0" aria-hidden /> : <XCircle className="size-9 shrink-0" aria-hidden />}
+        <div>
+          <p className="text-lg font-black uppercase leading-tight tracking-wide">
+            {ficha.puede_consumir ? 'Libreta válida' : 'No puede consumir'}
+          </p>
+          <p className="text-xs text-white/85">
+            {ficha.puede_consumir
+              ? ficha.hoy.carta.disponible || ficha.hoy.menu.disponible
+                ? `Le corresponde: ${[ficha.hoy.carta.disponible && 'plato a la carta', ficha.hoy.menu.disponible && 'menú del día'].filter(Boolean).join(' y ')}`
+                : 'Hoy no le queda plato ni menú (puede registrar café o producto)'
+              : ficha.bloqueo}
+          </p>
+        </div>
+      </div>
+      <p className="flex items-start gap-1.5 rounded-xl bg-[#faf8f5] px-3 py-2 text-[11px] text-[#7d6c64]">
+        <Clock className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+        En su pantalla tienen que verse la hora corriendo segundo a segundo y el punto rojo &quot;En vivo&quot;. Si está quieta, es una captura.
+      </p>
       <div className="flex gap-3 rounded-2xl bg-white p-3 ring-1 ring-[#ebe6df]">
         <Avatar nombre={ficha.nombre} url={ficha.foto_url} className="size-28 shrink-0 text-3xl" />
         <div className="min-w-0 flex-1">
@@ -250,13 +282,10 @@ function FichaCanje({
       </div>
 
       {ficha.bloqueo ? (
-        <div className="flex gap-2 rounded-2xl bg-[#fef2f2] p-3">
-          <ShieldAlert className="size-5 shrink-0 text-[#c2413d]" aria-hidden />
-          <div>
-            <p className="text-sm font-bold text-[#c2413d]">No puede consumir</p>
-            <p className="text-xs text-[#7d6c64]">{ficha.bloqueo}</p>
-          </div>
-        </div>
+        <p className="flex gap-2 rounded-2xl bg-[#fef2f2] p-3 text-xs text-[#7d6c64]">
+          <ShieldAlert className="size-4 shrink-0 text-[#c2413d]" aria-hidden />
+          Si hay un error, un encargado lo revisa en Padrón.
+        </p>
       ) : (
         <div className="grid grid-cols-2 gap-2">
           <Beneficio titulo="Plato a la carta" d={ficha.hoy.carta} />

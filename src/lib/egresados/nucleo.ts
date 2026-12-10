@@ -525,8 +525,11 @@ export async function libretaDe(e: Fila): Promise<Libreta> {
       : Promise.resolve({ data: null }),
   ])
   const ta = textoAceptado.data as { titulo: string; texto: string } | null
+  const { count: antes } = await admin.from('egresados').select('id', { count: 'exact', head: true }).lte('created_at', fresco.created_at)
   return {
     perfil: {
+      numero: antes ?? 1,
+      desde: fresco.created_at,
       nombre: fresco.nombre,
       tipo: fresco.tipo,
       estado: fresco.estado,

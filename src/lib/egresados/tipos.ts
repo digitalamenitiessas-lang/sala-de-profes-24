@@ -73,6 +73,9 @@ export type ContenidoLibreta = {
 /** Lo que ve el abanderado en "Mi libreta". */
 export type Libreta = {
   perfil: {
+    /** Número de libreta (orden de alta en el padrón). */
+    numero: number
+    desde: string
     nombre: string
     tipo: TipoEgresado
     estado: EstadoEgresado
