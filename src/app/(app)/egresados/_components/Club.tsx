@@ -7,14 +7,14 @@
 import { useState } from 'react'
 import useSWR from 'swr'
 import { toast } from 'sonner'
-import { Coffee, Crown, ExternalLink, Gift, Medal, RefreshCw, Save, Sparkles } from 'lucide-react'
+import { CalendarPlus, Coffee, Crown, ExternalLink, Gift, GraduationCap, Medal, RefreshCw, Save, Sparkles, UserMinus } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { apiFetcher } from '@/lib/swr/fetchers'
 import { LoadingState } from '@/components/ui/LoadingState'
 import { errorToast } from '@/lib/toast-helpers'
-import type { PanelClub } from '@/lib/egresados/club'
+import type { EventoStaff, PanelClub } from '@/lib/egresados/club'
 import type { EgresadoStaff, PlanClub, PlanId } from '@/lib/egresados/tipos'
-import { fmtFecha, postJson } from './util'
+import { fmtFecha, fmtFechaHora, postJson } from './util'
 
 const INPUT = 'h-10 w-full rounded-xl bg-white px-3 text-sm text-[#3d2c24] ring-1 ring-[#ebe6df] focus:outline-none focus:ring-2 focus:ring-[#006d5a]'
 const ICONO: Record<PlanId, typeof Coffee> = { gratis: Coffee, premium: Medal, gold: Crown }
@@ -80,7 +80,9 @@ export function Club({ lista, esSocio }: { lista: EgresadoStaff[]; esSocio: bool
         </p>
       )}
 
+      <Eventos eventos={data.eventos} onCambio={() => void mutate()} />
       <Suscripciones data={data} repasando={repasando} onRepasar={() => void repasar()} />
+      <Bajas data={data} esSocio={esSocio} onCambio={() => void mutate()} />
       {esSocio && <Regalar lista={lista} planes={data.planes} onHecho={() => void mutate()} />}
       <section className="space-y-2">
         <h2 className="text-sm font-bold text-[#3d2c24]">Planes</h2>
@@ -251,6 +253,17 @@ function EditorPlan({ plan, editable, onGuardado }: { plan: PlanClub; editable: 
           {num('cuarto_mes', '1/4 de café por mes')}
           {num('box_mes', 'Box dulce por mes')}
         </div>
+        <div className="grid grid-cols-[1fr_1fr_6rem] gap-2">
+          <label className="space-y-1 text-[11px] font-semibold text-[#7d6c64]">
+            <span>Regalo de cumpleaños</span>
+            <input disabled={!editable} value={p.cumple} onChange={(e) => setP({ ...p, cumple: e.target.value })} className={INPUT} />
+          </label>
+          <label className="space-y-1 text-[11px] font-semibold text-[#7d6c64]">
+            <span>Regalo por quedarse</span>
+            <input disabled={!editable} value={p.regalo} placeholder="Ej. Prensa francesa LVE" onChange={(e) => setP({ ...p, regalo: e.target.value })} className={INPUT} />
+          </label>
+          {num('regalo_mes', 'Desde el cobro')}
+        </div>
         <label className="block space-y-1 text-[11px] font-semibold text-[#7d6c64]">
           <span>Qué café es el 1/4</span>
           <input disabled={!editable} value={p.cuarto_detalle} onChange={(e) => setP({ ...p, cuarto_detalle: e.target.value })} className={INPUT} />
@@ -278,5 +291,164 @@ function EditorPlan({ plan, editable, onGuardado }: { plan: PlanClub; editable: 
         )}
       </div>
     </details>
+  )
+}
+
+const TIPO_EV: Record<string, string> = { curso: 'Curso', cata: 'Cata', evento: 'Evento' }
+
+function Eventos({ eventos, onCambio }: { eventos: EventoStaff[]; onCambio: () => void }) {
+  const vacio = { tipo: 'curso', titulo: '', descripcion: '', fecha: '', duracion_min: 90, sucursal: 'santa-fe', cupo: 10, precio_gratis: 0, precio_premium: 0, precio_gold: 0 }
+  const [f, setF] = useState(vacio)
+  const [abierto, setAbierto] = useState(false)
+  const [guardando, setGuardando] = useState(false)
+
+  async function crear() {
+    setGuardando(true)
+    try {
+      const r = await postJson<{ avisados: number }>('/api/egresados/club', { accion: 'evento', ...f, fecha: new Date(f.fecha).toISOString(), avisar: true })
+      toast.success('Publicado', { description: `Avisamos a ${r.avisados} celulares.` })
+      setF(vacio)
+      setAbierto(false)
+      onCambio()
+    } catch (e) {
+      errorToast('No se pudo publicar', e)
+    } finally {
+      setGuardando(false)
+    }
+  }
+
+  async function borrar(id: string) {
+    if (!window.confirm('¿Borrar este curso o evento y sus inscripciones?')) return
+    try {
+      await postJson('/api/egresados/club', { accion: 'borrar_evento', id })
+      onCambio()
+    } catch (e) {
+      errorToast('No se pudo borrar', e)
+    }
+  }
+
+  const n = (k: keyof typeof vacio, etiqueta: string) => (
+    <label className="space-y-1 text-[11px] font-semibold text-[#7d6c64]">
+      <span>{etiqueta}</span>
+      <input inputMode="numeric" value={String(f[k])} onChange={(e) => setF({ ...f, [k]: Number(e.target.value.replace(/\D/g, '')) || 0 })} className={INPUT} />
+    </label>
+  )
+
+  return (
+    <section className="space-y-2 rounded-2xl bg-white p-3 ring-1 ring-[#ebe6df]">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="flex items-center gap-1.5 text-sm font-bold text-[#3d2c24]">
+          <GraduationCap className="size-4 text-[#006d5a]" aria-hidden /> Escuela de Baristas y eventos
+        </h2>
+        <button type="button" onClick={() => setAbierto((v) => !v)} aria-expanded={abierto} className="flex h-9 items-center gap-1 rounded-xl px-3 text-xs font-semibold text-[#006d5a] ring-1 ring-[#ebe6df]">
+          <CalendarPlus className="size-3.5" aria-hidden /> Nuevo
+        </button>
+      </div>
+      {abierto && (
+        <div className="space-y-2 rounded-xl bg-[#faf8f5] p-3">
+          <div className="grid grid-cols-[7rem_1fr] gap-2">
+            <select value={f.tipo} onChange={(e) => setF({ ...f, tipo: e.target.value })} aria-label="Tipo" className={INPUT}>
+              <option value="curso">Curso</option>
+              <option value="cata">Cata</option>
+              <option value="evento">Evento</option>
+            </select>
+            <input value={f.titulo} onChange={(e) => setF({ ...f, titulo: e.target.value })} placeholder="Ej. Latte art desde cero" aria-label="Nombre" className={INPUT} />
+          </div>
+          <textarea rows={2} value={f.descripcion} onChange={(e) => setF({ ...f, descripcion: e.target.value })} placeholder="Qué se aprende o qué incluye" aria-label="Descripción" className={cn(INPUT, 'h-auto py-2')} />
+          <div className="grid grid-cols-2 gap-2">
+            <input type="datetime-local" value={f.fecha} onChange={(e) => setF({ ...f, fecha: e.target.value })} aria-label="Fecha y hora" className={INPUT} />
+            <select value={f.sucursal} onChange={(e) => setF({ ...f, sucursal: e.target.value })} aria-label="Sucursal" className={INPUT}>
+              <option value="santa-fe">Santa Fe</option>
+              <option value="24-de-septiembre">24 de Septiembre</option>
+            </select>
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+            {n('cupo', 'Cupo')}
+            {n('duracion_min', 'Minutos')}
+            {n('precio_gratis', 'Precio Gratis $')}
+            {n('precio_premium', 'Precio Premium $')}
+            {n('precio_gold', 'Precio Gold $')}
+          </div>
+          <button type="button" disabled={guardando || !f.titulo || !f.fecha} onClick={() => void crear()} className="h-11 w-full rounded-xl bg-[#006d5a] text-sm font-bold text-white disabled:opacity-40">
+            {guardando ? 'Publicando…' : 'Publicar y avisar al Club'}
+          </button>
+          <p className="text-[11px] text-[#7d6c64]">Se cobra en el local. Los inscriptos reciben un recordatorio el día anterior.</p>
+        </div>
+      )}
+      {eventos.length === 0 ? (
+        <p className="text-xs text-[#7d6c64]">No hay cursos ni eventos próximos.</p>
+      ) : (
+        <ul className="divide-y divide-[#f2efeb]">
+          {eventos.map((ev) => (
+            <li key={ev.id} className="py-2 text-sm">
+              <details>
+                <summary className="flex cursor-pointer items-center gap-2">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-semibold text-[#3d2c24]">
+                      {TIPO_EV[ev.tipo]}: {ev.titulo}
+                    </span>
+                    <span className="block text-[11px] text-[#7d6c64]">
+                      {fmtFechaHora(ev.fecha)} · {ev.inscriptos}/{ev.cupo} anotados · {pesos(ev.precio_gratis)} / {pesos(ev.precio_premium)} / {pesos(ev.precio_gold)}
+                    </span>
+                  </span>
+                </summary>
+                <ul className="mt-2 space-y-1 text-xs text-[#3d2c24]">
+                  {ev.lista.map((p) => (
+                    <li key={p.email}>
+                      {p.nombre} · {p.telefono ?? p.email} · {p.precio ? pesos(p.precio) : 'sin cargo'}
+                    </li>
+                  ))}
+                </ul>
+                <button type="button" onClick={() => void borrar(ev.id)} className="mt-2 text-xs font-semibold text-[#c2413d] underline">
+                  Borrar
+                </button>
+              </details>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+function Bajas({ data, esSocio, onCambio }: { data: PanelClub; esSocio: boolean; onCambio: () => void }) {
+  if (!data.bajas.length) return null
+  async function marcar(numero: string) {
+    try {
+      await postJson('/api/egresados/club', { accion: 'reintegrado', numero })
+      onCambio()
+    } catch (e) {
+      errorToast('No se pudo marcar', e)
+    }
+  }
+  return (
+    <section className="space-y-2 rounded-2xl bg-white p-3 ring-1 ring-[#ebe6df]">
+      <h2 className="flex items-center gap-1.5 text-sm font-bold text-[#3d2c24]">
+        <UserMinus className="size-4 text-[#c2413d]" aria-hidden /> Bajas
+      </h2>
+      <ul className="divide-y divide-[#f2efeb]">
+        {data.bajas.map((b) => (
+          <li key={b.numero} className="py-2 text-sm">
+            <p className="font-semibold text-[#3d2c24]">
+              {b.nombre} · <span className="font-mono text-xs">{b.numero}</span>
+            </p>
+            <p className="text-[11px] text-[#7d6c64]">
+              {fmtFecha(b.created_at)} · {b.plan}
+              {b.motivo ? ` · “${b.motivo}”` : ''}
+            </p>
+            {b.arrepentimiento && (
+              <p className="mt-1 flex flex-wrap items-center gap-2 text-xs font-semibold text-[#c2413d]">
+                Arrepentimiento: {b.reintegrado_at ? `reintegrado el ${fmtFecha(b.reintegrado_at)}` : 'hay que devolver el cobro desde Mercado Pago'}
+                {!b.reintegrado_at && esSocio && (
+                  <button type="button" onClick={() => void marcar(b.numero)} className="rounded-lg px-2 py-1 text-[#006d5a] ring-1 ring-[#ebe6df]">
+                    Ya lo devolví
+                  </button>
+                )}
+              </p>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }

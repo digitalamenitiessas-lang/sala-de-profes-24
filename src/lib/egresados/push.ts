@@ -151,6 +151,7 @@ export async function recordatorios(): Promise<Record<string, number>> {
   const hoy = hoyAr()
   const hora = horaAr()
   const ahora = Date.now()
+  const dia = Number(hoy.slice(8, 10))
 
   // 1. Historias por vencer (quedan menos de 6 horas)
   const { data: porVencer } = await admin
@@ -226,8 +227,79 @@ export async function recordatorios(): Promise<Record<string, number>> {
     }
   }
 
+  // 6. Club: cumpleaños, cupos sin usar el día 25, regalo por permanencia, "te extrañamos"
+  //    y recordatorio de cursos el día anterior.
+  try {
+    const club = await import('./club')
+    const socios = lista.filter((e) => e.tipo === 'egresado' && e.estado === 'activo')
+    const { data: cumples } = await admin.from('egresados').select('id, cumple').eq('tipo', 'egresado').eq('estado', 'activo').not('cumple', 'is', null)
+    const mmdd = hoy.slice(5)
+    for (const c of (cumples ?? []) as { id: string; cumple: string }[]) {
+      if (c.cumple.slice(5) !== mmdd || hora < 9) continue
+      const b = await club.beneficiosDe({ ...(socios.find((s) => s.id === c.id) ?? { id: c.id }), id: c.id, email: '', nombre: '', tipo: 'egresado', cumple: c.cumple }, admin)
+      suma('cumple', await avisar(c.id, {
+        titulo: '¡Feliz cumpleaños! 🎂',
+        cuerpo: b?.cumple.regalo ? `Te espera tu ${b.cumple.regalo.toLowerCase()} en La Vieja Escuela. Vale hasta dentro de 7 días.` : '¡Que tengas un gran día! Te esperamos para festejar.',
+        clave: `cumple:${hoy.slice(0, 4)}`,
+      }, admin))
+    }
+    const pagos = socios.filter((e) => e.plan && e.plan !== 'gratis' && (!e.plan_hasta || e.plan_hasta >= hoy))
+    if (dia >= 25 && hora >= 12) {
+      for (const e of pagos) {
+        const b = await club.beneficiosDe({ ...e, email: '', nombre: '' }, admin)
+        if (!b || b.cafes.quedan < 2) continue
+        suma('cupos', await avisar(e.id, {
+          titulo: `Te quedan ${b.cafes.quedan} cafés de ${b.mes} ☕`,
+          cuerpo: 'No se acumulan: vení a buscarlos antes de fin de mes.',
+          clave: `cupos:${hoy.slice(0, 7)}`,
+        }, admin))
+      }
+    }
+    for (const e of pagos) {
+      const b = await club.beneficiosDe({ ...e, email: '', nombre: '' }, admin)
+      if (b?.regalo?.disponible && hora >= 10) {
+        suma('regalo', await avisar(e.id, { titulo: `¡Tu ${b.regalo.texto} te espera! 🎁`, cuerpo: 'Es un regalo de tu plan por seguir con nosotros. Retirala mostrando tu QR.', clave: `regalo:${b.plan.id}` }, admin))
+      }
+    }
+    if (hora >= 11 && hora < 20) {
+      const { data: ultimos } = await admin
+        .from('egresados_canjes')
+        .select('id, egresado_id, created_at')
+        .eq('anulado', false)
+        .gte('created_at', new Date(Date.now() - 60 * 86400_000).toISOString())
+        .order('created_at', { ascending: false })
+      const visto = new Set<string>()
+      for (const c of (ultimos ?? []) as { id: string; egresado_id: string; created_at: string }[]) {
+        if (visto.has(c.egresado_id)) continue
+        visto.add(c.egresado_id)
+        if (!socios.some((s) => s.id === c.egresado_id)) continue
+        const dias = Math.floor((Date.now() - new Date(c.created_at).getTime()) / 86400_000)
+        if (dias < 14) continue
+        suma('te_extranamos', await avisar(c.egresado_id, {
+          titulo: 'Hace rato que no te vemos ☕',
+          cuerpo: 'Tu mesa te espera. Pasá por La Vieja Escuela, tenemos novedades.',
+          clave: `volve:${c.id}`,
+        }, admin))
+      }
+    }
+    const manana = new Date(Date.now() + 24 * 3600_000).toISOString()
+    const { data: proximos } = await admin
+      .from('club_eventos')
+      .select('id, titulo, fecha, club_inscripciones(egresado_id)')
+      .gte('fecha', new Date().toISOString())
+      .lte('fecha', manana)
+    for (const ev of (proximos ?? []) as { id: string; titulo: string; fecha: string; club_inscripciones: { egresado_id: string }[] }[]) {
+      const h = new Date(ev.fecha).toLocaleTimeString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit' })
+      for (const i of ev.club_inscripciones) {
+        suma('evento', await avisar(i.egresado_id, { titulo: `Mañana: ${ev.titulo}`, cuerpo: `Te esperamos a las ${h}. Si no podés venir, liberá tu lugar desde la libreta.`, clave: `evento:${ev.id}` }, admin))
+      }
+    }
+  } catch (err) {
+    out.club_error = 1
+    console.error('[push] club:', err instanceof Error ? err.message : err)
+  }
+
   // 5. Día 25, 11 h: falta la publicación del mes (si la conexión con Instagram la puede ver)
-  const dia = Number(hoy.slice(8, 10))
   if (dia >= 25 && hora >= 11) {
     const { data: con } = await admin.from('instagram_conexion').select('estado').eq('id', 1).maybeSingle()
     if ((con as { estado: string } | null)?.estado === 'vigente') {

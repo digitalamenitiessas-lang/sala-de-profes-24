@@ -115,3 +115,25 @@ export function mandarCopiaReglamento(p: {
     ),
   )
 }
+
+/** Constancia de baja de la suscripción (Res. 316/2018: número de gestión). */
+export function mandarBajaClub(p: { email: string; nombre: string; numero: string; plan: string; hasta: string | null; arrepentimiento: boolean }) {
+  const nombre = esc(p.nombre.split(' ')[0] ?? p.nombre)
+  const hasta = p.hasta ? p.hasta.split('-').reverse().join('/') : null
+  return enviar(
+    p.email,
+    `Baja de tu plan ${p.plan} · Gestión ${p.numero}`,
+    plantilla(
+      `${nombre}, dimos de baja tu plan`,
+      `<p style="margin:0 0 10px;font-size:15px;line-height:1.5">Recibimos tu pedido de baja del plan <strong>${esc(p.plan)}</strong> del Club LVE. Número de gestión: <strong>${esc(p.numero)}</strong>.</p>
+       <p style="margin:0 0 10px;font-size:15px;line-height:1.5">${
+         p.arrepentimiento
+           ? 'Como lo pediste dentro de los 10 días de la contratación, usaste tu derecho de arrepentimiento: te devolvemos el total cobrado en el mismo medio de pago dentro de los 10 días hábiles.'
+           : `No se te va a cobrar más.${hasta ? ` Seguís con los beneficios del plan hasta el ${hasta}.` : ''}`
+       }</p>
+       <p style="margin:0;font-size:15px;line-height:1.5">Seguís en el Club con el plan Gratis. ¡Te esperamos!</p>`,
+      'Guardá este mail: es la constancia de tu baja.',
+      { texto: 'Ver mi libreta', url: `${SITIO_WEB}/libreta` },
+    ),
+  )
+}

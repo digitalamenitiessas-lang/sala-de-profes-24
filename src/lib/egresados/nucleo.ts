@@ -49,10 +49,11 @@ type Fila = {
   created_at: string
   plan: string | null
   plan_hasta: string | null
+  cumple: string | null
 }
 
 const COLUMNAS =
-  'id, nombre, email, telefono, instagram, foto_path, tipo, estado, motivo_estado, vence_el, qr_secreto, notas, created_at, plan, plan_hasta'
+  'id, nombre, email, telefono, instagram, foto_path, tipo, estado, motivo_estado, vence_el, qr_secreto, notas, created_at, plan, plan_hasta, cumple'
 
 // --- Fechas en hora argentina (UTC-3, sin horario de verano) ----------------
 

@@ -4,7 +4,7 @@ import { auditar } from '@/lib/tienda/staff'
 import { faltaMigracion } from '@/lib/tienda/db'
 import { modoEgresados, respuestaError } from '@/lib/egresados/central'
 import { db, ErrorEgresados, hoyAr } from '@/lib/egresados/nucleo'
-import { guardarPlan, mantenimientoClub, panelClub } from '@/lib/egresados/club'
+import { avisarEventoNuevo, guardarEvento, guardarPlan, mantenimientoClub, panelClub } from '@/lib/egresados/club'
 
 // ---------------------------------------------------------------------------
 // /api/egresados/club — Club LVE (planes de egresados), solo Santa Fe.
@@ -59,6 +59,23 @@ export async function POST(request: Request) {
           .eq('tipo', 'egresado')
         if (error) throw error
         await auditar(admin, auth.user.id, 'club_regalo', 'egresado', id, plan === 'gratis' ? 'Pasó a Gratis' : `Plan ${plan} de cortesía hasta ${hasta}`)
+        return NextResponse.json({ ok: true })
+      }
+      case 'evento': {
+        const id = await guardarEvento(b, admin)
+        await auditar(admin, auth.user.id, 'club_evento', 'club_evento', id, `Guardó ${String(b.titulo ?? '')}`)
+        const avisados = b.avisar === true ? await avisarEventoNuevo(id, admin) : 0
+        return NextResponse.json({ ok: true, id, avisados })
+      }
+      case 'borrar_evento': {
+        const { error } = await admin.from('club_eventos').delete().eq('id', String(b.id ?? ''))
+        if (error) throw error
+        return NextResponse.json({ ok: true })
+      }
+      case 'reintegrado': {
+        if (!esSocio) throw new ErrorEgresados('Lo marca un socio.', 403)
+        const { error } = await admin.from('club_bajas').update({ reintegrado_at: new Date().toISOString() }).eq('numero', String(b.numero ?? ''))
+        if (error) throw error
         return NextResponse.json({ ok: true })
       }
       case 'repasar':

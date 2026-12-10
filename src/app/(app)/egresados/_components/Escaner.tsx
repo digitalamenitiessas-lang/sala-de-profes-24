@@ -25,6 +25,8 @@ function tiposDe(f: Ficha): TipoCanje[] {
   if (f.tipo !== 'egresado' || !f.club) return TIPOS
   const c = f.club
   const t: TipoCanje[] = []
+  if (c.cumple.disponible) t.push('cumple')
+  if (c.regalo?.disponible) t.push('regalo')
   if (c.bienvenida) t.push('bienvenida')
   if (c.cafes.incluidos) t.push('cafe')
   if (c.cuarto.incluidos) t.push('cuarto')
@@ -38,6 +40,8 @@ function motivoClub(f: Ficha, t: TipoCanje): string | null {
   const c = f.club
   if (f.tipo !== 'egresado' || !c) return null
   if (t === 'bienvenida' && !c.bienvenida) return 'Ya usó su café de bienvenida.'
+  if (t === 'cumple' && !c.cumple.disponible) return 'El regalo de cumpleaños no está disponible hoy.'
+  if (t === 'regalo' && !c.regalo?.disponible) return 'El regalo del plan todavía no está disponible.'
   if (t === 'cafe' && c.cafes.quedan <= 0) return `Ya usó los ${c.cafes.incluidos} cafés de ${c.mes}.`
   if (t === 'cuarto' && c.cuarto.quedan <= 0) return `Ya retiró su 1/4 de café de ${c.mes}.`
   if (t === 'box' && c.box.quedan <= 0) return `Ya retiró su box dulce de ${c.mes}.`
@@ -48,6 +52,8 @@ function resumenClub(f: Ficha): string {
   const c = f.club
   if (!c) return 'Egresado del Club'
   const le: string[] = []
+  if (c.cumple.disponible) le.push(`¡CUMPLE! ${c.cumple.regalo.toLowerCase()}`)
+  if (c.regalo?.disponible) le.push(c.regalo.texto)
   if (c.bienvenida) le.push('café de bienvenida')
   if (c.cafes.quedan) le.push(`${c.cafes.quedan} ${c.cafes.quedan === 1 ? 'café' : 'cafés'}`)
   if (c.cuarto.quedan) le.push('1/4 de café')
@@ -64,6 +70,8 @@ function ClubResumen({ f }: { f: Ficha }) {
   return (
     <div className="space-y-2">
       <div className="grid grid-cols-2 gap-2">
+        {c.cumple.disponible && <Beneficio titulo={`Cumpleaños: ${c.cumple.regalo}`} d={{ disponible: true, motivo: null }} />}
+        {c.regalo?.disponible && <Beneficio titulo={`Regalo: ${c.regalo.texto}`} d={{ disponible: true, motivo: null }} />}
         {c.bienvenida && <Beneficio titulo="Café de bienvenida" d={{ disponible: true, motivo: null }} />}
         {c.cafes.incluidos > 0 && <Linea titulo={`Cafés de ${c.mes}`} quedan={c.cafes.quedan} total={c.cafes.incluidos} />}
         {c.cuarto.incluidos > 0 && <Linea titulo="1/4 de café" quedan={c.cuarto.quedan} total={c.cuarto.incluidos} />}

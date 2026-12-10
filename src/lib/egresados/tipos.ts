@@ -4,7 +4,7 @@
 
 export type TipoEgresado = 'abanderado' | 'egresado'
 export type EstadoEgresado = 'invitado' | 'activo' | 'suspendido' | 'baja'
-export type TipoCanje = 'carta' | 'menu' | 'cafe' | 'producto' | 'otro' | 'bienvenida' | 'cuarto' | 'box'
+export type TipoCanje = 'carta' | 'menu' | 'cafe' | 'producto' | 'otro' | 'bienvenida' | 'cuarto' | 'box' | 'cumple' | 'regalo'
 export type SucursalEgresados = 'santa-fe' | '24-de-septiembre'
 export type EstadoContenido = 'pendiente' | 'enviado' | 'aprobado' | 'rechazado' | 'vencido' | 'perdonado'
 
@@ -22,6 +22,8 @@ export const NOMBRE_CANJE: Record<TipoCanje, string> = {
   bienvenida: 'Café de bienvenida',
   cuarto: '1/4 de café',
   box: 'Box dulce',
+  cumple: 'Regalo de cumpleaños',
+  regalo: 'Regalo del plan',
 }
 
 // --- Club LVE (egresados con plan mensual) -------------------------------------
@@ -40,8 +42,28 @@ export type PlanClub = {
   descuento_cuarto: number
   descuento_salon: number
   extras: string[]
+  /** Regalo de cumpleaños (ej. "Desayuno de cumpleaños"). */
+  cumple: string
+  /** Regalo por permanencia (ej. "Prensa francesa LVE") y desde qué cobro se entrega. */
+  regalo: string
+  regalo_mes: number
   orden: number
   activo: boolean
+}
+
+export type EventoClub = {
+  id: string
+  tipo: 'curso' | 'cata' | 'evento'
+  titulo: string
+  descripcion: string
+  fecha: string
+  duracion_min: number
+  sucursal: SucursalEgresados
+  cupo: number
+  inscriptos: number
+  /** Lo que paga esta persona según su plan (0 = sin cargo). */
+  precio: number
+  inscripto: boolean
 }
 
 /** Un beneficio que se cuenta por mes (o una sola vez, como la bienvenida). */
@@ -70,6 +92,10 @@ export type BeneficiosClub = {
   extras: string[]
   suscripcion: SuscripcionClub | null
   cobro_disponible: boolean
+  /** Cumpleaños: regalo, fecha cargada (DD/MM) y si se puede usar ahora (del día -3 al +7). */
+  cumple: { regalo: string; fecha: string | null; disponible: boolean; usado: boolean }
+  /** Regalo por permanencia (Gold: prensa francesa desde el 3er mes). */
+  regalo: { texto: string; desde_cobro: number; cobros: number; disponible: boolean; entregado: boolean } | null
 }
 
 export const NOMBRE_TIPO: Record<TipoEgresado, string> = {

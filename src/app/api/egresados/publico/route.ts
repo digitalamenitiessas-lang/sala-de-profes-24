@@ -55,7 +55,7 @@ export async function POST(request: Request) {
         return ok({ planes: (await club.leerPlanes(undefined, true)).map(({ activo: _a, orden: _o, ...p }) => p), cobro: club.cobroDisponible() })
       case 'alta_club': {
         // Si el email ya existe, no se avisa: se manda el código igual y entra a su libreta.
-        await club.altaClub({ nombre: b.nombre, email: b.email, telefono: b.telefono, acepta: b.acepta })
+        await club.altaClub({ nombre: b.nombre, email: b.email, telefono: b.telefono, acepta: b.acepta, cumple: b.cumple })
         const r = await pedirCodigo(String(b.email ?? ''))
         if (r) await mandarCodigo({ email: r.egresado.email, nombre: r.egresado.nombre, codigo: r.codigo })
         return ok({ ok: true })
@@ -66,7 +66,21 @@ export async function POST(request: Request) {
       }
       case 'club_cancelar': {
         const e = await egresadoDeSesion(token)
-        await club.cancelar(e)
+        return ok({ ok: true, ...(await club.cancelar(e, b.motivo)) })
+      }
+      case 'club_cumple': {
+        const e = await egresadoDeSesion(token)
+        await club.guardarCumple(e, b.cumple)
+        return ok({ ok: true })
+      }
+      case 'eventos': {
+        // Con o sin sesión: sin sesión, precios del plan Gratis (página pública del Club).
+        const e = token ? await egresadoDeSesion(token).catch(() => null) : null
+        return ok({ eventos: await club.eventosPara(e) })
+      }
+      case 'inscribir': {
+        const e = await egresadoDeSesion(token)
+        await club.inscribir(e, b.id, b.quiere !== false)
         return ok({ ok: true })
       }
       case 'club_sincronizar': {

@@ -1,7 +1,7 @@
 import { db, ErrorEgresados, hoyAr } from './nucleo'
 import { SITIO_WEB } from '@/lib/tienda/web'
 import type { TiendaDb } from '@/lib/tienda/db'
-import type { BeneficiosClub, Cupo, PlanClub, PlanId, SuscripcionClub, TipoCanje } from './tipos'
+import type { BeneficiosClub, Cupo, EventoClub, PlanClub, PlanId, SuscripcionClub, TipoCanje } from './tipos'
 
 // ---------------------------------------------------------------------------
 // Club LVE — planes mensuales de los egresados (Gratis, Premium, Gold).
@@ -22,7 +22,15 @@ const API_MP = 'https://api.mercadopago.com'
 const GRACIA_DIAS = 5
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
 
-type FilaClub = { id: string; email: string; nombre: string; tipo: string; plan?: string | null; plan_hasta?: string | null }
+type FilaClub = {
+  id: string
+  email: string
+  nombre: string
+  tipo: string
+  plan?: string | null
+  plan_hasta?: string | null
+  cumple?: string | null
+}
 
 // --- Mercado Pago ---------------------------------------------------------------
 
@@ -88,6 +96,9 @@ function aPlan(r: Record<string, unknown>): PlanClub {
     descuento_cuarto: Number(r.descuento_cuarto ?? 0),
     descuento_salon: Number(r.descuento_salon ?? 0),
     extras: (r.extras as string[] | null) ?? [],
+    cumple: String(r.cumple ?? ''),
+    regalo: String(r.regalo ?? ''),
+    regalo_mes: Number(r.regalo_mes ?? 0),
     orden: Number(r.orden ?? 0),
     activo: r.activo !== false,
   }
@@ -154,17 +165,23 @@ export async function beneficiosDe(e: FilaClub, admin: TiendaDb = db()): Promise
     const id = planEfectivo(e)
     const plan = planes.find((p) => p.id === id) ?? planes.find((p) => p.id === 'gratis')
     if (!plan) return null
-    const [mes, bienv, sus] = await Promise.all([
+    const [mes, unicos, sus, cobros] = await Promise.all([
       admin.from('egresados_canjes').select('tipo').eq('egresado_id', e.id).eq('anulado', false).gte('created_at', inicioMesAr()).in('tipo', ['cafe', 'cuarto', 'box']),
-      admin.from('egresados_canjes').select('id', { count: 'exact', head: true }).eq('egresado_id', e.id).eq('anulado', false).eq('tipo', 'bienvenida'),
+      admin.from('egresados_canjes').select('tipo, created_at').eq('egresado_id', e.id).eq('anulado', false).in('tipo', ['bienvenida', 'cumple', 'regalo']),
       suscripcionVigente(e.id, admin),
+      admin.from('club_suscripciones').select('cobros').eq('egresado_id', e.id).eq('plan', id),
     ])
     const usados = (t: string) => ((mes.data ?? []) as { tipo: string }[]).filter((c) => c.tipo === t).length
+    const una = ((unicos.data ?? []) as { tipo: string; created_at: string }[])
+    const cumpleUsado = una.some((c) => c.tipo === 'cumple' && Date.now() - new Date(c.created_at).getTime() < 300 * 86400_000)
+    const enFecha = cumpleEnRango(e.cumple ?? null)
+    const totalCobros = ((cobros.data ?? []) as { cobros: number }[]).reduce((a, s) => a + Number(s.cobros ?? 0), 0)
+    const entregado = una.some((c) => c.tipo === 'regalo')
     return {
       plan,
       plan_hasta: id === 'gratis' ? null : (e.plan_hasta ?? null),
       mes: MESES[Number(hoyAr().slice(5, 7)) - 1],
-      bienvenida: (bienv.count ?? 0) === 0,
+      bienvenida: !una.some((c) => c.tipo === 'bienvenida'),
       cafes: cupo(plan.cafes_mes, usados('cafe')),
       cuarto: cupo(plan.cuarto_mes, usados('cuarto')),
       box: cupo(plan.box_mes, usados('box')),
@@ -172,6 +189,16 @@ export async function beneficiosDe(e: FilaClub, admin: TiendaDb = db()): Promise
       extras: plan.extras,
       suscripcion: sus,
       cobro_disponible: cobroDisponible(),
+      cumple: {
+        regalo: plan.cumple,
+        fecha: e.cumple ? `${e.cumple.slice(8, 10)}/${e.cumple.slice(5, 7)}` : null,
+        disponible: !!plan.cumple && enFecha && !cumpleUsado,
+        usado: cumpleUsado,
+      },
+      regalo:
+        plan.regalo && plan.regalo_mes > 0
+          ? { texto: plan.regalo, desde_cobro: plan.regalo_mes, cobros: totalCobros, disponible: !entregado && totalCobros >= plan.regalo_mes, entregado }
+          : null,
     }
   } catch (err) {
     // Sin la migración del Club la libreta sigue andando.
@@ -180,17 +207,42 @@ export async function beneficiosDe(e: FilaClub, admin: TiendaDb = db()): Promise
   }
 }
 
+/** ¿Hoy está entre 3 días antes y 7 después del cumpleaños? (solo día y mes) */
+export function cumpleEnRango(cumple: string | null, hoy = hoyAr()): boolean {
+  if (!cumple || !/^\d{4}-\d{2}-\d{2}$/.test(cumple)) return false
+  const anio = Number(hoy.slice(0, 4))
+  const h = new Date(`${hoy}T12:00:00Z`).getTime()
+  return [anio - 1, anio, anio + 1].some((a) => {
+    const d = (new Date(`${a}-${cumple.slice(5)}T12:00:00Z`).getTime() - h) / 86400_000
+    return d <= 3 && d >= -7
+  })
+}
+
 /** Antes de registrar un consumo de un egresado: ¿le queda ese beneficio? */
 export async function validarCanjeClub(e: FilaClub, tipo: TipoCanje, admin: TiendaDb = db()): Promise<void> {
   if (e.tipo !== 'egresado') {
-    if (tipo === 'bienvenida' || tipo === 'cuarto' || tipo === 'box') throw new ErrorEgresados('Ese beneficio es del Club de egresados.', 409, 'no_disponible')
+    if (['bienvenida', 'cuarto', 'box', 'cumple', 'regalo'].includes(tipo)) throw new ErrorEgresados('Ese beneficio es del Club de egresados.', 409, 'no_disponible')
     return
   }
   if (tipo === 'carta' || tipo === 'menu') throw new ErrorEgresados('Los platos son beneficio de los abanderados.', 409, 'no_disponible')
-  if (!['bienvenida', 'cafe', 'cuarto', 'box'].includes(tipo)) return
+  if (!['bienvenida', 'cafe', 'cuarto', 'box', 'cumple', 'regalo'].includes(tipo)) return
   const b = await beneficiosDe(e, admin)
   if (!b) throw new ErrorEgresados('No pudimos leer su plan. Probá de nuevo.', 503, 'no_disponible')
   const nombre = `${b.plan.nombre}`
+  if (tipo === 'cumple' && !b.cumple.disponible) {
+    throw new ErrorEgresados(
+      b.cumple.usado ? 'Ya usó su regalo de cumpleaños este año.' : b.cumple.fecha ? 'El regalo vale del 3 días antes al 7 después del cumple.' : 'No tiene cargado el cumpleaños.',
+      409,
+      'no_disponible',
+    )
+  }
+  if (tipo === 'regalo' && !b.regalo?.disponible) {
+    throw new ErrorEgresados(
+      !b.regalo ? 'Su plan no tiene regalo.' : b.regalo.entregado ? 'Ya retiró su regalo.' : `El regalo se entrega desde el cobro ${b.regalo.desde_cobro} (lleva ${b.regalo.cobros}).`,
+      409,
+      'no_disponible',
+    )
+  }
   if (tipo === 'bienvenida' && !b.bienvenida) throw new ErrorEgresados('Ya usó su café de bienvenida.', 409, 'no_disponible')
   if (tipo === 'cafe' && b.cafes.quedan <= 0) {
     throw new ErrorEgresados(b.cafes.incluidos ? `Ya usó los ${b.cafes.incluidos} cafés de ${b.mes}.` : `Su plan ${nombre} no incluye cafés del mes.`, 409, 'no_disponible')
@@ -209,7 +261,23 @@ export async function validarCanjeClub(e: FilaClub, tipo: TipoCanje, admin: Tien
  * Suma a alguien al Club (plan Gratis) desde la web. Queda "invitado" hasta que
  * entra con el código del email. Si el email ya existe, no lo avisa (devuelve null).
  */
-export async function altaClub(d: { nombre: unknown; email: unknown; telefono: unknown; acepta: unknown }, admin: TiendaDb = db()) {
+export function leerCumple(v: unknown): string | null {
+  const t = String(v ?? '').trim()
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(t)) return null
+  const d = new Date(`${t}T12:00:00Z`)
+  if (Number.isNaN(d.getTime()) || t < '1920-01-01' || t > hoyAr()) return null
+  return t
+}
+
+export async function guardarCumple(e: FilaClub, v: unknown, admin: TiendaDb = db()) {
+  const cumple = leerCumple(v)
+  if (!cumple) throw new ErrorEgresados('Elegí una fecha válida.')
+  if (e.cumple) throw new ErrorEgresados('Tu cumpleaños ya está cargado. Si hay un error, avisanos en la caja.', 409)
+  const { error } = await admin.from('egresados').update({ cumple, updated_at: new Date().toISOString() }).eq('id', e.id)
+  if (error) throw error
+}
+
+export async function altaClub(d: { nombre: unknown; email: unknown; telefono: unknown; acepta: unknown; cumple?: unknown }, admin: TiendaDb = db()) {
   const nombre = String(d.nombre ?? '').trim().replace(/\s+/g, ' ').slice(0, 120)
   const email = String(d.email ?? '').trim().toLowerCase().slice(0, 160)
   const telefono = String(d.telefono ?? '').replace(/[^\d+]/g, '').slice(0, 20)
@@ -226,7 +294,7 @@ export async function altaClub(d: { nombre: unknown; email: unknown; telefono: u
 
   const { data, error } = await admin
     .from('egresados')
-    .insert({ nombre, email, telefono, tipo: 'egresado', plan: 'gratis', origen: 'web', terminos_at: new Date().toISOString() })
+    .insert({ nombre, email, telefono, tipo: 'egresado', plan: 'gratis', origen: 'web', terminos_at: new Date().toISOString(), cumple: leerCumple(d.cumple) })
     .select('id')
     .single()
   if (error) {
@@ -350,16 +418,50 @@ async function cancelarEnMp(preapprovalId: string, admin: TiendaDb) {
   await admin.from('club_suscripciones').update({ estado: 'cancelada', updated_at: new Date().toISOString() }).eq('mp_preapproval_id', preapprovalId)
 }
 
-/** La persona da de baja la suscripción: no se le cobra más; el plan sigue hasta lo pagado. */
-export async function cancelar(e: FilaClub, admin: TiendaDb = db()) {
+/**
+ * La persona da de baja la suscripción (botón de baja, Res. 316/2018): no se le cobra más y
+ * recibe un número de gestión por email. Dentro de los 10 días corridos desde la contratación
+ * es arrepentimiento (art. 34, Ley 24.240): se le devuelve todo y el plan termina hoy.
+ */
+export async function cancelar(e: FilaClub, motivo: unknown = null, admin: TiendaDb = db()): Promise<{ numero: string; arrepentimiento: boolean; hasta: string | null }> {
   const { data } = await admin
     .from('club_suscripciones')
-    .select('mp_preapproval_id')
+    .select('mp_preapproval_id, plan, created_at, estado')
     .eq('egresado_id', e.id)
     .in('estado', ['activa', 'pausada', 'pendiente'])
-  const lista = ((data ?? []) as { mp_preapproval_id: string | null }[]).filter((s) => s.mp_preapproval_id)
+  const lista = ((data ?? []) as { mp_preapproval_id: string | null; plan: string; created_at: string; estado: string }[]).filter((s) => s.mp_preapproval_id)
   if (!lista.length) throw new ErrorEgresados('No tenés una suscripción activa.', 409)
   for (const s of lista) await cancelarEnMp(s.mp_preapproval_id as string, admin)
+
+  const { count: anteriores } = await admin.from('club_suscripciones').select('id', { count: 'exact', head: true }).eq('egresado_id', e.id).eq('estado', 'cancelada')
+  const primera = lista.reduce((a, s) => (s.created_at < a.created_at ? s : a))
+  const arrepentimiento =
+    (anteriores ?? 0) <= lista.length && Date.now() - new Date(primera.created_at).getTime() <= 10 * 86400_000 && lista.some((s) => s.estado !== 'pendiente')
+  const numero = `B-${hoyAr().replace(/-/g, '').slice(2)}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`
+  const plan = (await leerPlanes(admin)).find((p) => p.id === primera.plan)?.nombre ?? primera.plan
+  await admin.from('club_bajas').insert({
+    numero,
+    egresado_id: e.id,
+    plan: primera.plan,
+    arrepentimiento,
+    motivo: typeof motivo === 'string' ? motivo.trim().slice(0, 300) || null : null,
+  })
+  let hasta = e.plan_hasta ?? null
+  if (arrepentimiento) {
+    await admin.from('egresados').update({ plan: 'gratis', plan_hasta: null, updated_at: new Date().toISOString() }).eq('id', e.id)
+    hasta = null
+  }
+  void import('./emails').then((m) => m.mandarBajaClub({ email: e.email, nombre: e.nombre, numero, plan, hasta, arrepentimiento })).catch(() => {})
+  void import('@/lib/push/send')
+    .then((m) =>
+      m.sendPushToRoles(['socio'], {
+        title: arrepentimiento ? 'Club: arrepentimiento, hay que reintegrar' : 'Club: baja de suscripción',
+        body: `${e.nombre} dio de baja ${plan} (${numero}).${arrepentimiento ? ' Devolvé el cobro desde Mercado Pago.' : ''}`,
+        url: '/egresados',
+      }),
+    )
+    .catch(() => {})
+  return { numero, arrepentimiento, hasta }
 }
 
 /** Al volver de Mercado Pago (o desde la libreta): pone al día las suscripciones de la persona. */
@@ -448,6 +550,8 @@ export type PanelClub = {
   cobrado_mes: number
   cobro_disponible: boolean
   sitio: string
+  eventos: EventoStaff[]
+  bajas: Awaited<ReturnType<typeof bajasStaff>>
 }
 
 export async function panelClub(admin: TiendaDb = db()): Promise<PanelClub> {
@@ -490,6 +594,8 @@ export async function panelClub(admin: TiendaDb = db()): Promise<PanelClub> {
       .reduce((a, p) => a + Number(p.monto), 0),
     cobro_disponible: cobroDisponible(),
     sitio: SITIO_WEB,
+    eventos: await eventosStaff(admin).catch(() => []),
+    bajas: await bajasStaff(admin).catch(() => []),
   }
 }
 
@@ -515,10 +621,158 @@ export async function guardarPlan(b: Record<string, unknown>, admin: TiendaDb = 
     descuento_cuarto: n(b.descuento_cuarto, 90),
     descuento_salon: n(b.descuento_salon, 90),
     extras,
+    cumple: t(b.cumple, 80),
+    regalo: t(b.regalo, 80),
+    regalo_mes: n(b.regalo_mes, 24),
     activo: id === 'gratis' ? true : typeof b.activo === 'boolean' ? b.activo : undefined,
     updated_at: new Date().toISOString(),
   }
   if (cambios.nombre === '') throw new ErrorEgresados('El plan necesita un nombre.')
   const { error } = await admin.from('club_planes').update(cambios).eq('id', id)
   if (error) throw error
+}
+
+// --- Escuela de Baristas y eventos ----------------------------------------------------
+
+function precioPara(ev: Record<string, unknown>, plan: PlanId): number {
+  return Number(plan === 'gold' ? ev.precio_gold : plan === 'premium' ? ev.precio_premium : ev.precio) || 0
+}
+
+/** Próximos cursos y eventos, con el precio según el plan de la persona. */
+export async function eventosPara(e: FilaClub | null, admin: TiendaDb = db()): Promise<EventoClub[]> {
+  const { data, error } = await admin
+    .from('club_eventos')
+    .select('*, club_inscripciones(egresado_id)')
+    .eq('publicado', true)
+    .gte('fecha', new Date(Date.now() - 2 * 3600_000).toISOString())
+    .order('fecha')
+    .limit(20)
+  if (error) throw error
+  const plan = e ? planEfectivo(e) : 'gratis'
+  return ((data ?? []) as Record<string, unknown>[]).map((r) => {
+    const ins = (r.club_inscripciones as { egresado_id: string }[] | null) ?? []
+    return {
+      id: r.id as string,
+      tipo: r.tipo as EventoClub['tipo'],
+      titulo: String(r.titulo),
+      descripcion: String(r.descripcion ?? ''),
+      fecha: r.fecha as string,
+      duracion_min: Number(r.duracion_min ?? 90),
+      sucursal: r.sucursal as EventoClub['sucursal'],
+      cupo: Number(r.cupo ?? 0),
+      inscriptos: ins.length,
+      precio: precioPara(r, plan),
+      inscripto: !!e && ins.some((i) => i.egresado_id === e.id),
+    }
+  })
+}
+
+export async function inscribir(e: FilaClub, eventoId: unknown, quiere: boolean, admin: TiendaDb = db()) {
+  const id = String(eventoId ?? '')
+  const { data: ev } = await admin.from('club_eventos').select('*, club_inscripciones(egresado_id)').eq('id', id).eq('publicado', true).maybeSingle()
+  const r = ev as (Record<string, unknown> & { club_inscripciones: { egresado_id: string }[] }) | null
+  if (!r) throw new ErrorEgresados('Ese curso ya no está disponible.', 404)
+  if (!quiere) {
+    await admin.from('club_inscripciones').delete().eq('evento_id', id).eq('egresado_id', e.id)
+    return
+  }
+  if (new Date(r.fecha as string).getTime() < Date.now()) throw new ErrorEgresados('Ese curso ya empezó.', 409)
+  if (r.club_inscripciones.some((i) => i.egresado_id === e.id)) return
+  if (r.club_inscripciones.length >= Number(r.cupo)) throw new ErrorEgresados('No quedan lugares. Te avisamos cuando haya otra fecha.', 409)
+  const { error } = await admin.from('club_inscripciones').insert({ evento_id: id, egresado_id: e.id, precio: precioPara(r, planEfectivo(e)) })
+  if (error && (error as { code?: string }).code !== '23505') throw error
+}
+
+export type EventoStaff = EventoClub & {
+  precio_gratis: number
+  precio_premium: number
+  precio_gold: number
+  publicado: boolean
+  lista: { nombre: string; email: string; telefono: string | null; precio: number }[]
+}
+
+export async function eventosStaff(admin: TiendaDb = db()): Promise<EventoStaff[]> {
+  const { data, error } = await admin
+    .from('club_eventos')
+    .select('*, club_inscripciones(precio, egresados(nombre, email, telefono))')
+    .gte('fecha', new Date(Date.now() - 7 * 86400_000).toISOString())
+    .order('fecha')
+  if (error) throw error
+  return ((data ?? []) as Record<string, unknown>[]).map((r) => {
+    const ins = (r.club_inscripciones as { precio: number; egresados: { nombre: string; email: string; telefono: string | null } | null }[] | null) ?? []
+    return {
+      id: r.id as string,
+      tipo: r.tipo as EventoClub['tipo'],
+      titulo: String(r.titulo),
+      descripcion: String(r.descripcion ?? ''),
+      fecha: r.fecha as string,
+      duracion_min: Number(r.duracion_min ?? 90),
+      sucursal: r.sucursal as EventoClub['sucursal'],
+      cupo: Number(r.cupo ?? 0),
+      inscriptos: ins.length,
+      precio: Number(r.precio ?? 0),
+      inscripto: false,
+      precio_gratis: Number(r.precio ?? 0),
+      precio_premium: Number(r.precio_premium ?? 0),
+      precio_gold: Number(r.precio_gold ?? 0),
+      publicado: r.publicado !== false,
+      lista: ins.map((i) => ({ nombre: i.egresados?.nombre ?? '—', email: i.egresados?.email ?? '', telefono: i.egresados?.telefono ?? null, precio: Number(i.precio) })),
+    }
+  })
+}
+
+export async function guardarEvento(b: Record<string, unknown>, admin: TiendaDb = db()): Promise<string> {
+  const titulo = String(b.titulo ?? '').trim().slice(0, 120)
+  const fecha = new Date(String(b.fecha ?? ''))
+  if (titulo.length < 3) throw new ErrorEgresados('Escribí el nombre del curso o evento.')
+  if (Number.isNaN(fecha.getTime())) throw new ErrorEgresados('Elegí la fecha y la hora.')
+  const n = (v: unknown, max: number) => Math.min(max, Math.max(0, Math.round(Number(v) || 0)))
+  const fila = {
+    tipo: ['curso', 'cata', 'evento'].includes(String(b.tipo)) ? String(b.tipo) : 'curso',
+    titulo,
+    descripcion: String(b.descripcion ?? '').trim().slice(0, 1000),
+    fecha: fecha.toISOString(),
+    duracion_min: n(b.duracion_min, 600) || 90,
+    sucursal: b.sucursal === '24-de-septiembre' ? '24-de-septiembre' : 'santa-fe',
+    cupo: n(b.cupo, 500) || 10,
+    precio: n(b.precio_gratis, 5_000_000),
+    precio_premium: n(b.precio_premium, 5_000_000),
+    precio_gold: n(b.precio_gold, 5_000_000),
+    publicado: b.publicado !== false,
+  }
+  if (typeof b.id === 'string' && b.id) {
+    const { error } = await admin.from('club_eventos').update(fila).eq('id', b.id)
+    if (error) throw error
+    return b.id
+  }
+  const { data, error } = await admin.from('club_eventos').insert(fila).select('id').single()
+  if (error) throw error
+  return (data as { id: string }).id
+}
+
+/** Aviso push a todo el Club cuando se publica un curso o evento (una sola vez). */
+export async function avisarEventoNuevo(id: string, admin: TiendaDb = db()): Promise<number> {
+  const { data } = await admin.from('club_eventos').update({ avisado_at: new Date().toISOString() }).eq('id', id).is('avisado_at', null).eq('publicado', true).select('titulo, fecha, tipo')
+  const ev = ((data ?? []) as { titulo: string; fecha: string; tipo: string }[])[0]
+  if (!ev) return 0
+  const cuando = new Date(ev.fecha).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
+  const m = await import('./push')
+  return m.avisarATodos({ titulo: ev.tipo === 'curso' ? `Escuela de Baristas: ${ev.titulo}` : `Nuevo en LVE: ${ev.titulo}`, cuerpo: `${cuando}. Anotate desde tu libreta, los lugares son pocos.` }, admin)
+}
+
+export async function bajasStaff(admin: TiendaDb = db()) {
+  const { data } = await admin.from('club_bajas').select('numero, plan, arrepentimiento, motivo, reintegrado_at, created_at, egresados(nombre, email)').order('created_at', { ascending: false }).limit(100)
+  return ((data ?? []) as Record<string, unknown>[]).map((r) => {
+    const e = r.egresados as { nombre: string; email: string } | null
+    return {
+      numero: r.numero as string,
+      nombre: e?.nombre ?? '—',
+      email: e?.email ?? '',
+      plan: (r.plan as string | null) ?? '',
+      arrepentimiento: !!r.arrepentimiento,
+      motivo: (r.motivo as string | null) ?? null,
+      reintegrado_at: (r.reintegrado_at as string | null) ?? null,
+      created_at: r.created_at as string,
+    }
+  })
 }
