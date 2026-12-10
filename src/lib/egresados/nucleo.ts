@@ -12,6 +12,7 @@ import type {
   TipoCanje,
   TipoEgresado,
 } from './tipos'
+import { beneficiosDe, validarCanjeClub } from './club'
 
 // ---------------------------------------------------------------------------
 // Egresados LVE — lógica central. Corre SOLO en Santa Fe (dueña del padrón).
@@ -46,10 +47,12 @@ type Fila = {
   qr_secreto: string
   notas: string | null
   created_at: string
+  plan: string | null
+  plan_hasta: string | null
 }
 
 const COLUMNAS =
-  'id, nombre, email, telefono, instagram, foto_path, tipo, estado, motivo_estado, vence_el, qr_secreto, notas, created_at'
+  'id, nombre, email, telefono, instagram, foto_path, tipo, estado, motivo_estado, vence_el, qr_secreto, notas, created_at, plan, plan_hasta'
 
 // --- Fechas en hora argentina (UTC-3, sin horario de verano) ----------------
 
@@ -235,6 +238,8 @@ function bloqueoDe(e: Fila, aceptoVigente: boolean, haySinReglamento: boolean): 
   if (e.estado === 'baja') return 'Está dado de baja.'
   if (e.estado === 'suspendido') return e.motivo_estado || 'La libreta está suspendida.'
   if (e.vence_el && e.vence_el < hoyAr()) return `La libreta venció el ${e.vence_el.split('-').reverse().join('/')}. Hay que renovarla.`
+  // Los egresados del Club no firman el reglamento de abanderados (aceptan los términos al sumarse).
+  if (e.tipo === 'egresado') return e.estado === 'invitado' ? 'Todavía no activó su libreta en la web.' : null
   if (haySinReglamento) return 'Todavía no hay reglamento publicado.'
   if (e.estado === 'invitado' || !aceptoVigente) return 'Todavía no aceptó el reglamento en la web.'
   return null
@@ -323,12 +328,13 @@ export async function verificarCodigo(entrada: string): Promise<Ficha> {
 
 async function ficha(e: Fila, admin = db()): Promise<Ficha> {
   const { bloqueo } = await estadoActual(e, admin)
-  const [hoy, permiso, foto, pend, ult] = await Promise.all([
+  const [hoy, permiso, foto, pend, ult, club] = await Promise.all([
     disponibilidad(e, bloqueo, admin),
     permisoDeHoy(e.id, admin),
     fotoUrl(e.foto_path, admin),
     admin.from('egresados_contenidos').select('id', { count: 'exact', head: true }).eq('egresado_id', e.id).in('estado', ['pendiente', 'vencido']),
     admin.from('egresados_canjes').select(COLS_CANJE).eq('egresado_id', e.id).eq('anulado', false).order('created_at', { ascending: false }).limit(5),
+    beneficiosDe(e, admin),
   ])
   return {
     id: e.id,
@@ -342,6 +348,7 @@ async function ficha(e: Fila, admin = db()): Promise<Ficha> {
     puede_consumir: !bloqueo,
     bloqueo,
     hoy,
+    club,
     permiso,
     contenidos_pendientes: pend.count ?? 0,
     ultimos: ((ult.data ?? []) as Record<string, unknown>[]).map(aCanje),
@@ -360,13 +367,14 @@ export type DatosCanje = {
 export async function registrarCanje(d: DatosCanje, sucursal: SucursalEgresados, registradoPor: string): Promise<{ ficha: Ficha; canje: CanjeResumen }> {
   const admin = db()
   const id = leerPase(d.pase)
-  const tipos: TipoCanje[] = ['carta', 'menu', 'cafe', 'producto', 'otro']
+  const tipos: TipoCanje[] = ['carta', 'menu', 'cafe', 'producto', 'otro', 'bienvenida', 'cuarto', 'box']
   if (!tipos.includes(d.tipo)) throw new ErrorEgresados('Elegí qué consumió.')
   const e = await egresadoPorId(id, admin)
   if (!e) throw new ErrorEgresados('No encontramos a esa persona.', 404, 'no_encontrado')
 
   const { bloqueo } = await estadoActual(e, admin)
   if (bloqueo) throw new ErrorEgresados(bloqueo, 409, 'bloqueado')
+  await validarCanjeClub(e, d.tipo, admin)
   const hoy = await disponibilidad(e, null, admin)
   if (d.tipo === 'carta' && !hoy.carta.disponible) throw new ErrorEgresados(hoy.carta.motivo ?? 'No disponible.', 409, 'no_disponible')
   if (d.tipo === 'menu' && !hoy.menu.disponible) throw new ErrorEgresados(hoy.menu.motivo ?? 'No disponible.', 409, 'no_disponible')
@@ -480,6 +488,8 @@ export async function entrar(email: string, codigo: string): Promise<{ token: st
     throw mal
   }
   await admin.from('egresados_codigos').update({ usado: true }).eq('id', cod.id)
+  // Los del Club quedan activos al entrar por primera vez (el email ya está verificado).
+  await admin.from('egresados').update({ estado: 'activo', updated_at: new Date().toISOString() }).eq('id', id).eq('tipo', 'egresado').eq('estado', 'invitado')
   const token = randomBytes(32).toString('base64url')
   const { error } = await admin.from('egresados_sesiones').insert({
     token_hash: sha256(token),
@@ -517,7 +527,8 @@ export async function libretaDe(e: Fila): Promise<Libreta> {
   await mantenimiento(admin)
   const fresco = (await egresadoPorId(e.id, admin)) ?? e
   const { vigente, acept, aceptoVigente, bloqueo } = await estadoActual(fresco, admin)
-  const [hoy, permiso, foto, conts, hist, config, textoAceptado] = await Promise.all([
+  const esClub = fresco.tipo === 'egresado'
+  const [hoy, permiso, foto, conts, hist, config, textoAceptado, club] = await Promise.all([
     disponibilidad(fresco, bloqueo, admin),
     permisoDeHoy(fresco.id, admin),
     fotoUrl(fresco.foto_path, admin),
@@ -532,6 +543,7 @@ export async function libretaDe(e: Fila): Promise<Libreta> {
     acept
       ? admin.from('egresados_reglamentos').select('titulo, texto').eq('version', acept.version).maybeSingle()
       : Promise.resolve({ data: null }),
+    beneficiosDe(fresco, admin),
   ])
   const ta = textoAceptado.data as { titulo: string; texto: string } | null
   const { count: antes } = await admin.from('egresados').select('id', { count: 'exact', head: true }).lte('created_at', fresco.created_at)
@@ -547,8 +559,9 @@ export async function libretaDe(e: Fila): Promise<Libreta> {
       foto_url: foto,
       vence_el: fresco.vence_el,
     },
-    reglamento_pendiente: vigente && !aceptoVigente ? { version: vigente.version, titulo: vigente.titulo, texto: vigente.texto, hash: vigente.hash } : null,
-    sin_reglamento: !vigente,
+    reglamento_pendiente:
+      !esClub && vigente && !aceptoVigente ? { version: vigente.version, titulo: vigente.titulo, texto: vigente.texto, hash: vigente.hash } : null,
+    sin_reglamento: !esClub && !vigente,
     aceptacion: acept && ta ? { ...acept, titulo: ta.titulo, texto: ta.texto } : null,
     hoy,
     permiso_hoy: permiso ? { acompanante: permiso.acompanante } : null,
@@ -566,12 +579,13 @@ export async function libretaDe(e: Fila): Promise<Libreta> {
     historial: ((hist.data ?? []) as Record<string, unknown>[]).map(aCanje),
     horas_contenido: config.horas_contenido,
     vencidas_para_suspender: config.vencidas_para_suspender,
+    club,
   }
 }
 
 export async function qrDeSesion(e: Fila) {
   const { bloqueo } = await estadoActual(e)
-  if (e.estado === 'invitado') throw new ErrorEgresados('Primero aceptá el reglamento.', 409, 'sin_reglamento')
+  if (e.estado === 'invitado' && e.tipo !== 'egresado') throw new ErrorEgresados('Primero aceptá el reglamento.', 409, 'sin_reglamento')
   return { ...qrDe(e), bloqueo }
 }
 

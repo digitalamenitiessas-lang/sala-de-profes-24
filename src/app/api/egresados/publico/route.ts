@@ -15,6 +15,7 @@ import {
 import { mandarCodigo, mandarCopiaReglamento } from '@/lib/egresados/emails'
 import { extrasLibreta, guardarRedes, verificarContenido } from '@/lib/egresados/redes'
 import { avisar, clavePublicaPush, desuscribir, suscribir } from '@/lib/egresados/push'
+import * as club from '@/lib/egresados/club'
 
 // ---------------------------------------------------------------------------
 // /api/egresados/publico — "Mi libreta" desde la landing (solo Santa Fe).
@@ -49,6 +50,30 @@ export async function POST(request: Request) {
       }
       case 'entrar':
         return ok(await entrar(String(b.email ?? ''), String(b.codigo ?? '')))
+      // --- Club LVE ---
+      case 'planes':
+        return ok({ planes: (await club.leerPlanes(undefined, true)).map(({ activo: _a, orden: _o, ...p }) => p), cobro: club.cobroDisponible() })
+      case 'alta_club': {
+        // Si el email ya existe, no se avisa: se manda el código igual y entra a su libreta.
+        await club.altaClub({ nombre: b.nombre, email: b.email, telefono: b.telefono, acepta: b.acepta })
+        const r = await pedirCodigo(String(b.email ?? ''))
+        if (r) await mandarCodigo({ email: r.egresado.email, nombre: r.egresado.nombre, codigo: r.codigo })
+        return ok({ ok: true })
+      }
+      case 'club_suscribir': {
+        const e = await egresadoDeSesion(token)
+        return ok(await club.suscribir(e, b.plan, b.email_mp))
+      }
+      case 'club_cancelar': {
+        const e = await egresadoDeSesion(token)
+        await club.cancelar(e)
+        return ok({ ok: true })
+      }
+      case 'club_sincronizar': {
+        const e = await egresadoDeSesion(token)
+        await club.sincronizarDe(e.id)
+        return ok({ ok: true })
+      }
       case 'libreta': {
         const e = await egresadoDeSesion(token)
         const [libreta, extras] = await Promise.all([libretaDe(e), extrasLibreta(e.id)])

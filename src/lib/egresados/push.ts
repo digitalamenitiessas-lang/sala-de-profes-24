@@ -105,7 +105,16 @@ export async function avisarATodos(a: Aviso, admin: TiendaDb = db()): Promise<nu
 
 // --- Avisos de cada momento ------------------------------------------------------------
 
-const NOMBRE: Record<string, string> = { carta: 'tu plato a la carta', menu: 'el menú del día', cafe: 'tu café', producto: 'tu producto', otro: 'tu consumo' }
+const NOMBRE: Record<string, string> = {
+  carta: 'tu plato a la carta',
+  menu: 'el menú del día',
+  cafe: 'tu café del plan',
+  producto: 'tu producto',
+  otro: 'tu consumo',
+  bienvenida: 'tu café de bienvenida',
+  cuarto: 'tu 1/4 de café del mes',
+  box: 'tu box dulce del mes',
+}
 
 export function avisoCanje(egresadoId: string, tipo: string, horas: number, abanderado: boolean) {
   const debe = abanderado && (tipo === 'carta' || tipo === 'menu')
@@ -161,9 +170,18 @@ export async function recordatorios(): Promise<Record<string, number>> {
 
   const { data: personas } = await admin
     .from('egresados')
-    .select('id, tipo, estado, motivo_estado, vence_el, updated_at')
+    .select('id, tipo, estado, motivo_estado, vence_el, updated_at, plan, plan_hasta')
     .neq('estado', 'baja')
-  const lista = (personas ?? []) as { id: string; tipo: string; estado: string; motivo_estado: string | null; vence_el: string | null; updated_at: string }[]
+  const lista = (personas ?? []) as {
+    id: string
+    tipo: string
+    estado: string
+    motivo_estado: string | null
+    vence_el: string | null
+    updated_at: string
+    plan?: string | null
+    plan_hasta?: string | null
+  }[]
 
   for (const e of lista) {
     // 2. Suspensión (manual o automática)
@@ -183,6 +201,15 @@ export async function recordatorios(): Promise<Record<string, number>> {
         titulo: 'Nueva semana, nuevo plato 🍽️',
         cuerpo: 'Ya tenés disponible tu plato a la carta de esta semana. ¡Te esperamos!',
         clave: `lunes:${hoy}`,
+      }, admin))
+    }
+
+    // 3b. Club: el 1° de cada mes, a las 10, se renuevan los cafés de los planes pagos
+    if (e.tipo === 'egresado' && e.plan && e.plan !== 'gratis' && (!e.plan_hasta || e.plan_hasta >= hoy) && hoy.endsWith('-01') && hora >= 10) {
+      suma('club_mes', await avisar(e.id, {
+        titulo: 'Se renovaron tus beneficios ☕',
+        cuerpo: 'Ya tenés los cafés de este mes y tu 1/4 para llevar. ¡Te esperamos!',
+        clave: `club_mes:${hoy.slice(0, 7)}`,
       }, admin))
     }
 

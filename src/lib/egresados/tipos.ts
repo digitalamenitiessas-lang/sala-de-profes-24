@@ -4,7 +4,7 @@
 
 export type TipoEgresado = 'abanderado' | 'egresado'
 export type EstadoEgresado = 'invitado' | 'activo' | 'suspendido' | 'baja'
-export type TipoCanje = 'carta' | 'menu' | 'cafe' | 'producto' | 'otro'
+export type TipoCanje = 'carta' | 'menu' | 'cafe' | 'producto' | 'otro' | 'bienvenida' | 'cuarto' | 'box'
 export type SucursalEgresados = 'santa-fe' | '24-de-septiembre'
 export type EstadoContenido = 'pendiente' | 'enviado' | 'aprobado' | 'rechazado' | 'vencido' | 'perdonado'
 
@@ -19,6 +19,57 @@ export const NOMBRE_CANJE: Record<TipoCanje, string> = {
   cafe: 'Café',
   producto: 'Producto',
   otro: 'Otro',
+  bienvenida: 'Café de bienvenida',
+  cuarto: '1/4 de café',
+  box: 'Box dulce',
+}
+
+// --- Club LVE (egresados con plan mensual) -------------------------------------
+
+export type PlanId = 'gratis' | 'premium' | 'gold'
+
+export type PlanClub = {
+  id: PlanId
+  nombre: string
+  lema: string
+  precio: number
+  cafes_mes: number
+  cuarto_mes: number
+  cuarto_detalle: string
+  box_mes: number
+  descuento_cuarto: number
+  descuento_salon: number
+  extras: string[]
+  orden: number
+  activo: boolean
+}
+
+/** Un beneficio que se cuenta por mes (o una sola vez, como la bienvenida). */
+export type Cupo = { incluidos: number; usados: number; quedan: number }
+
+export type SuscripcionClub = {
+  id: string
+  plan: PlanId
+  monto: number
+  estado: 'pendiente' | 'activa' | 'pausada' | 'cancelada'
+  proximo_cobro: string | null
+  ultimo_cobro: string | null
+}
+
+export type BeneficiosClub = {
+  plan: PlanClub
+  /** Hasta cuándo está pago el plan (null en Gratis). */
+  plan_hasta: string | null
+  /** Mes en curso, ej. "diciembre". Los cupos se renuevan el 1° de cada mes. */
+  mes: string
+  bienvenida: boolean
+  cafes: Cupo
+  cuarto: Cupo
+  box: Cupo
+  descuentos: string[]
+  extras: string[]
+  suscripcion: SuscripcionClub | null
+  cobro_disponible: boolean
 }
 
 export const NOMBRE_TIPO: Record<TipoEgresado, string> = {
@@ -54,6 +105,8 @@ export type Ficha = {
   /** Por qué no puede consumir nada (suspendido, vencido, sin reglamento). */
   bloqueo: string | null
   hoy: { carta: Disponibilidad; menu: Disponibilidad }
+  /** Solo egresados: plan del Club y lo que le queda este mes. */
+  club: BeneficiosClub | null
   permiso: { id: string; acompanante: string | null } | null
   contenidos_pendientes: number
   ultimos: CanjeResumen[]
@@ -93,6 +146,8 @@ export type Libreta = {
   historial: CanjeResumen[]
   horas_contenido: number
   vencidas_para_suspender: number
+  /** Solo egresados: plan del Club, cupos del mes y suscripción. */
+  club: BeneficiosClub | null
 }
 
 export type EgresadoStaff = {
@@ -109,6 +164,10 @@ export type EgresadoStaff = {
   notas: string | null
   created_at: string
   reglamento_version: number | null
+  /** Club LVE (egresados): plan actual, hasta cuándo está pago y si se sumó desde la web. */
+  plan?: PlanId
+  plan_hasta?: string | null
+  origen?: string
   canjes_mes: number
   monto_mes: number
   contenidos_pendientes: number

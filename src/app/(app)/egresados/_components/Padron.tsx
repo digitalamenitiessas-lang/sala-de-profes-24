@@ -171,7 +171,8 @@ function Fila({
 }: { e: EgresadoStaff; data: Central; redes?: PanelRedes; abierto: boolean; onToggle: () => void; onCambio: () => void }) {
   const ig = redes?.redes[e.id]?.find((t) => t.red === 'instagram')
   const faltaMes = !!redes?.conexion.conectada && e.tipo === 'abanderado' && e.estado === 'activo' && !redes.publicacion_mes[e.id]?.hecha
-  const est = ESTADO_UI[e.estado]
+  const est = e.tipo === 'egresado' && e.estado === 'invitado' ? { texto: 'Falta activar la libreta', clase: ESTADO_UI.invitado.clase } : ESTADO_UI[e.estado]
+  const plan = e.tipo === 'egresado' && e.plan && e.plan !== 'gratis' && (!e.plan_hasta || e.plan_hasta >= fechaAr()) ? e.plan : null
   const vencido = !!e.vence_el && e.vence_el < fechaAr()
   return (
     <div className={cn('rounded-2xl bg-white ring-1', abierto ? 'ring-[#006d5a]/40' : 'ring-[#ebe6df]')}>
@@ -186,6 +187,13 @@ function Fila({
           <span className="mt-1 flex flex-wrap gap-1">
             <span className={cn('rounded-full px-2 py-0.5 text-[10px] font-semibold', est.clase)}>{est.texto}</span>
             {vencido && <span className="rounded-full bg-[#fef2f2] px-2 py-0.5 text-[10px] font-semibold text-[#c2413d]">Vencida</span>}
+            {plan && (
+              <span className={cn('rounded-full px-2 py-0.5 text-[10px] font-semibold', plan === 'gold' ? 'bg-[#fff4d6] text-[#8a5410]' : 'bg-[#e8f5f1] text-[#006d5a]')}>
+                {plan === 'gold' ? 'Gold' : 'Premium'}
+                {e.plan_hasta ? ` hasta ${e.plan_hasta.split('-').reverse().slice(0, 2).join('/')}` : ''}
+              </span>
+            )}
+            {e.origen === 'web' && <span className="rounded-full bg-[#eef4ff] px-2 py-0.5 text-[10px] font-semibold text-[#2f4f8a]">Se sumó por la web</span>}
             {e.contenidos_pendientes > 0 && (
               <span className="rounded-full bg-[#fdf6ec] px-2 py-0.5 text-[10px] font-semibold text-[#8a5410]">
                 Debe {e.contenidos_pendientes} {e.contenidos_pendientes === 1 ? 'posteo' : 'posteos'}

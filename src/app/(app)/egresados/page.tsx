@@ -11,7 +11,7 @@
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import useSWR from 'swr'
-import { Award, ExternalLink, FileSignature, History, Lock, Megaphone, ScanLine, Users } from 'lucide-react'
+import { Award, Crown, ExternalLink, FileSignature, History, Lock, Megaphone, ScanLine, Users } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useProfileContext } from '@/lib/hooks/use-profile'
 import { isManagerOrAbove } from '@/lib/roles'
@@ -25,10 +25,11 @@ import { Padron } from './_components/Padron'
 import { Contenido } from './_components/Contenido'
 import { Canjes } from './_components/Canjes'
 import { Reglamento } from './_components/Reglamento'
+import { Club } from './_components/Club'
 
 const ROLES = new Set(['socio', 'encargado', 'barista', 'runner'])
 
-type Tab = 'escanear' | 'padron' | 'contenido' | 'canjes' | 'reglamento'
+type Tab = 'escanear' | 'padron' | 'contenido' | 'canjes' | 'reglamento' | 'club'
 
 export default function EgresadosPage() {
   const { profile, loading } = useProfileContext()
@@ -76,7 +77,12 @@ export default function EgresadosPage() {
         ]
       : []),
     { key: 'canjes', label: 'Consumos', icon: History },
-    ...(central && esManager ? [{ key: 'reglamento' as const, label: 'Reglamento', icon: FileSignature }] : []),
+    ...(central && esManager
+      ? [
+          { key: 'club' as const, label: 'Club', icon: Crown },
+          { key: 'reglamento' as const, label: 'Reglamento', icon: FileSignature },
+        ]
+      : []),
   ]
 
   return (
@@ -88,7 +94,7 @@ export default function EgresadosPage() {
         <div className="min-w-0 flex-1">
           <h1 className="text-xl font-bold text-[#3d2c24]">Egresados LVE</h1>
           <p className="text-xs text-[#7d6c64]">
-            Abanderados con libreta y QR. Valen en Santa Fe y en la 24.
+            Abanderados y Club de egresados, con libreta y QR. Valen en Santa Fe y en la 24.
             {data?.modo === 'sucursal' && ' El padrón se maneja desde la Sala de Profes de Santa Fe.'}
           </p>
         </div>
@@ -104,7 +110,7 @@ export default function EgresadosPage() {
         )}
       </header>
 
-      <nav className={cn('grid gap-1 rounded-2xl bg-[#f2efeb] p-1', tabs.length > 3 ? 'grid-cols-5' : 'grid-cols-2')} aria-label="Secciones">
+      <nav className={cn('grid gap-1 rounded-2xl bg-[#f2efeb] p-1', tabs.length > 5 ? 'grid-cols-6' : tabs.length > 3 ? 'grid-cols-5' : 'grid-cols-2')} aria-label="Secciones">
         {tabs.map((t) => (
           <button
             key={t.key}
@@ -135,6 +141,7 @@ export default function EgresadosPage() {
       {tab === 'padron' && central && <Padron data={central} redes={redes} onCambio={recargar} />}
       {tab === 'contenido' && central && <Contenido data={central} redes={redes} puedeRevisar={esManager} onCambio={recargar} />}
       {tab === 'canjes' && data && <Canjes canjes={data.canjes} puedeAnular={!!central && esManager} onCambio={() => void mutate()} />}
+      {tab === 'club' && central && <Club lista={central.lista} esSocio={esSocio} />}
       {tab === 'reglamento' && central && <Reglamento data={central} redes={redes} esSocio={esSocio} onCambio={recargar} />}
     </div>
   )

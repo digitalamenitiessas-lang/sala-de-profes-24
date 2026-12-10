@@ -45,7 +45,7 @@ export async function GET() {
     await mantenimiento(admin)
     const inicioMes = `${hoyAr().slice(0, 8)}01T03:00:00.000Z`
     const [lista, conts, canjes, config, regl, acepts, permisos, mes] = await Promise.all([
-      admin.from('egresados').select('id, nombre, email, telefono, instagram, foto_path, tipo, estado, motivo_estado, vence_el, notas, created_at').order('nombre'),
+      admin.from('egresados').select('id, nombre, email, telefono, instagram, foto_path, tipo, estado, motivo_estado, vence_el, notas, created_at, plan, plan_hasta, origen').order('nombre'),
       admin
         .from('egresados_contenidos')
         .select('id, egresado_id, estado, vence_at, link, enviado_at, nota, egresados(nombre, instagram), egresados_canjes(tipo, sucursal, created_at)')

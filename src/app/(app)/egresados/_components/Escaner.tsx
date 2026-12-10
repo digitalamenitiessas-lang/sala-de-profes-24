@@ -20,6 +20,62 @@ import { fmtFechaHora, postJson } from './util'
 
 const TIPOS: TipoCanje[] = ['carta', 'menu', 'cafe', 'producto', 'otro']
 
+/** Qué se le puede registrar a esta persona (abanderado: platos; egresado: lo de su plan). */
+function tiposDe(f: Ficha): TipoCanje[] {
+  if (f.tipo !== 'egresado' || !f.club) return TIPOS
+  const c = f.club
+  const t: TipoCanje[] = []
+  if (c.bienvenida) t.push('bienvenida')
+  if (c.cafes.incluidos) t.push('cafe')
+  if (c.cuarto.incluidos) t.push('cuarto')
+  if (c.box.incluidos) t.push('box')
+  t.push('otro')
+  return t
+}
+
+/** Si el beneficio del Club se puede usar ahora; null si no aplica. */
+function motivoClub(f: Ficha, t: TipoCanje): string | null {
+  const c = f.club
+  if (f.tipo !== 'egresado' || !c) return null
+  if (t === 'bienvenida' && !c.bienvenida) return 'Ya usó su café de bienvenida.'
+  if (t === 'cafe' && c.cafes.quedan <= 0) return `Ya usó los ${c.cafes.incluidos} cafés de ${c.mes}.`
+  if (t === 'cuarto' && c.cuarto.quedan <= 0) return `Ya retiró su 1/4 de café de ${c.mes}.`
+  if (t === 'box' && c.box.quedan <= 0) return `Ya retiró su box dulce de ${c.mes}.`
+  return null
+}
+
+function resumenClub(f: Ficha): string {
+  const c = f.club
+  if (!c) return 'Egresado del Club'
+  const le: string[] = []
+  if (c.bienvenida) le.push('café de bienvenida')
+  if (c.cafes.quedan) le.push(`${c.cafes.quedan} ${c.cafes.quedan === 1 ? 'café' : 'cafés'}`)
+  if (c.cuarto.quedan) le.push('1/4 de café')
+  if (c.box.quedan) le.push('box dulce')
+  return `Plan ${c.plan.nombre}${le.length ? ` · le queda: ${le.join(', ')}` : ''}${c.descuentos.length ? ` · ${c.descuentos.join(' y ')}` : ''}`
+}
+
+function ClubResumen({ f }: { f: Ficha }) {
+  const c = f.club
+  if (!c) return null
+  const Linea = ({ titulo, quedan, total }: { titulo: string; quedan: number; total: number }) => (
+    <Beneficio titulo={titulo} d={quedan > 0 ? { disponible: true, motivo: null } : { disponible: false, motivo: total ? 'Ya lo usó este mes' : 'No incluido' }} extra={total ? `${quedan} de ${total}` : undefined} />
+  )
+  return (
+    <div className="space-y-2">
+      <div className="grid grid-cols-2 gap-2">
+        {c.bienvenida && <Beneficio titulo="Café de bienvenida" d={{ disponible: true, motivo: null }} />}
+        {c.cafes.incluidos > 0 && <Linea titulo={`Cafés de ${c.mes}`} quedan={c.cafes.quedan} total={c.cafes.incluidos} />}
+        {c.cuarto.incluidos > 0 && <Linea titulo="1/4 de café" quedan={c.cuarto.quedan} total={c.cuarto.incluidos} />}
+        {c.box.incluidos > 0 && <Linea titulo="Box dulce" quedan={c.box.quedan} total={c.box.incluidos} />}
+      </div>
+      {c.descuentos.length > 0 && (
+        <p className="rounded-xl bg-[#fff7e6] px-3 py-2 text-xs font-semibold text-[#8a5410]">Descuento: {c.descuentos.join(' · ')}</p>
+      )}
+    </div>
+  )
+}
+
 export function Escaner({ onRegistrado }: { onRegistrado?: () => void }) {
   const [ficha, setFicha] = useState<Ficha | null>(null)
   const [codigo, setCodigo] = useState('')
@@ -210,14 +266,14 @@ export function Escaner({ onRegistrado }: { onRegistrado?: () => void }) {
   )
 }
 
-function Beneficio({ titulo, d }: { titulo: string; d: { disponible: boolean; motivo: string | null } }) {
+function Beneficio({ titulo, d, extra }: { titulo: string; d: { disponible: boolean; motivo: string | null }; extra?: string }) {
   return (
     <div className={cn('rounded-xl px-3 py-2', d.disponible ? 'bg-[#e8f5f1]' : 'bg-[#f2efeb]')}>
       <p className="flex items-center gap-1.5 text-sm font-semibold text-[#3d2c24]">
         {d.disponible ? <CheckCircle2 className="size-4 text-[#006d5a]" aria-hidden /> : <XCircle className="size-4 text-[#7d6c64]" aria-hidden />}
         {titulo}
       </p>
-      <p className="text-[11px] text-[#7d6c64]">{d.disponible ? 'Le corresponde hoy' : d.motivo}</p>
+      <p className="text-[11px] text-[#7d6c64]">{d.disponible ? (extra ? `Le quedan ${extra}` : 'Le corresponde') : d.motivo}</p>
     </div>
   )
 }
@@ -225,7 +281,11 @@ function Beneficio({ titulo, d }: { titulo: string; d: { disponible: boolean; mo
 function FichaCanje({
   ficha, onActualizar, onOtro, onRegistrado,
 }: { ficha: Ficha; onActualizar: (f: Ficha) => void; onOtro: () => void; onRegistrado?: () => void }) {
-  const primero: TipoCanje = ficha.hoy.carta.disponible ? 'carta' : ficha.hoy.menu.disponible ? 'menu' : 'cafe'
+  const tipos = tiposDe(ficha)
+  const esClub = ficha.tipo === 'egresado'
+  const primero: TipoCanje = esClub
+    ? (tipos.find((t) => t !== 'otro' && !motivoClub(ficha, t)) ?? 'otro')
+    : ficha.hoy.carta.disponible ? 'carta' : ficha.hoy.menu.disponible ? 'menu' : 'cafe'
   const [tipo, setTipo] = useState<TipoCanje>(primero)
   const [detalle, setDetalle] = useState('')
   const [monto, setMonto] = useState('')
@@ -241,7 +301,11 @@ function FichaCanje({
   }, [hecho])
 
   const noPuede =
-    !ficha.puede_consumir || (tipo === 'carta' && !ficha.hoy.carta.disponible) || (tipo === 'menu' && !ficha.hoy.menu.disponible)
+    !ficha.puede_consumir ||
+    (!esClub && tipo === 'carta' && !ficha.hoy.carta.disponible) ||
+    (!esClub && tipo === 'menu' && !ficha.hoy.menu.disponible) ||
+    !!motivoClub(ficha, tipo)
+  const medioFudo = esClub ? 'Club LVE' : 'Abanderados'
 
   async function registrar() {
     setGuardando(true)
@@ -257,7 +321,7 @@ function FichaCanje({
       onActualizar(r.ficha)
       setHecho(true)
       playSchoolBell()
-      toast.success(`${NOMBRE_CANJE[tipo]} registrado`, { description: 'En Fudo cargalo con el medio de pago "Abanderados".' })
+      toast.success(`${NOMBRE_CANJE[tipo]} registrado`, { description: `En Fudo cargalo con el medio de pago "${medioFudo}".` })
       onRegistrado?.()
     } catch (e) {
       errorToast('No se pudo registrar', e)
@@ -283,7 +347,9 @@ function FichaCanje({
             {ficha.puede_consumir ? 'Libreta válida' : 'No puede consumir'}
           </p>
           <p className="text-xs text-white/85">
-            {ficha.puede_consumir
+            {ficha.puede_consumir && esClub
+              ? resumenClub(ficha)
+              : ficha.puede_consumir
               ? ficha.hoy.carta.disponible || ficha.hoy.menu.disponible
                 ? `Le corresponde: ${[ficha.hoy.carta.disponible && 'plato a la carta', ficha.hoy.menu.disponible && 'menú del día'].filter(Boolean).join(' y ')}`
                 : 'Hoy no le queda plato ni menú (puede registrar café o producto)'
@@ -317,6 +383,8 @@ function FichaCanje({
           <ShieldAlert className="size-4 shrink-0 text-[#c2413d]" aria-hidden />
           Si hay un error, un encargado lo revisa en Padrón.
         </p>
+      ) : esClub ? (
+        <ClubResumen f={ficha} />
       ) : (
         <div className="grid grid-cols-2 gap-2">
           <Beneficio titulo="Plato a la carta" d={ficha.hoy.carta} />
@@ -335,7 +403,7 @@ function FichaCanje({
         <div className="space-y-2 rounded-2xl bg-[#e8f5f1] p-4 text-center">
           <CheckCircle2 className="mx-auto size-8 text-[#006d5a]" aria-hidden />
           <p className="text-sm font-bold text-[#3d2c24]">Listo, quedó registrado</p>
-          <p className="text-xs text-[#7d6c64]">Cargalo en Fudo con el medio de pago &quot;Abanderados&quot; al precio de lista.</p>
+          <p className="text-xs text-[#7d6c64]">Cargalo en Fudo con el medio de pago &quot;{medioFudo}&quot; al precio de lista.</p>
           <button ref={otro} type="button" onClick={onOtro} className="mx-auto flex h-11 items-center gap-1.5 rounded-xl bg-white px-4 text-sm font-semibold text-[#3d2c24] ring-1 ring-[#ebe6df]">
             <RotateCcw className="size-4" aria-hidden /> Escanear otra libreta
           </button>
@@ -345,7 +413,7 @@ function FichaCanje({
           <div className="space-y-3 rounded-2xl bg-white p-3 ring-1 ring-[#ebe6df]">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-[#7d6c64]">¿Qué consume?</p>
             <div className="flex flex-wrap gap-2">
-              {TIPOS.map((t) => (
+              {tipos.map((t) => (
                 <button
                   key={t}
                   type="button"
@@ -377,9 +445,10 @@ function FichaCanje({
                 Viene con su acompañante autorizado
               </label>
             )}
-            {noPuede && (tipo === 'carta' || tipo === 'menu') && (
+            {noPuede && !esClub && (tipo === 'carta' || tipo === 'menu') && (
               <p className="text-xs font-semibold text-[#c2413d]">{tipo === 'carta' ? ficha.hoy.carta.motivo : ficha.hoy.menu.motivo}</p>
             )}
+            {motivoClub(ficha, tipo) && <p className="text-xs font-semibold text-[#c2413d]">{motivoClub(ficha, tipo)}</p>}
             <button
               type="button"
               disabled={noPuede || guardando}
@@ -389,8 +458,9 @@ function FichaCanje({
               {guardando ? 'Registrando…' : `Registrar ${NOMBRE_CANJE[tipo].toLowerCase()}`}
             </button>
             <p className="text-[11px] text-[#7d6c64]">
-              El precio es el de lista: sirve para saber cuánto cuesta el programa. Con el plato o el menú se le
-              pide que suba su publicación; lo ve en su libreta.
+              {esClub
+                ? 'El precio es el de lista: sirve para saber cuánto cuesta el Club. Los descuentos del plan se aplican en Fudo sobre el resto de la cuenta.'
+                : 'El precio es el de lista: sirve para saber cuánto cuesta el programa. Con el plato o el menú se le pide que suba su publicación; lo ve en su libreta.'}
             </p>
           </div>
         )
