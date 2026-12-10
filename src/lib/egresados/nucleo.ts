@@ -404,6 +404,10 @@ export async function registrarCanje(d: DatosCanje, sucursal: SucursalEgresados,
       vence_at: new Date(Date.now() + horas_contenido * 3600 * 1000).toISOString(),
     })
   }
+  // Aviso push al celular del abanderado ("¡Presente!"). No frena el registro si falla.
+  void leerConfigEgresados(admin)
+    .then((cfg) => import('./push').then((m) => m.avisoCanje(e.id, d.tipo, cfg.horas_contenido, e.tipo === 'abanderado')))
+    .catch(() => {})
   return { ficha: await ficha(e, admin), canje: aCanje(data as Record<string, unknown>) }
 }
 
@@ -427,7 +431,9 @@ export async function canjesDeSucursal(sucursal: SucursalEgresados | null, limit
 // --- Ingreso a "Mi libreta" ----------------------------------------------------
 
 const VIDA_CODIGO_MS = 10 * 60 * 1000
-const VIDA_SESION_MS = 90 * 24 * 60 * 60 * 1000
+/** La sesión dura un año y se renueva sola cada vez que abre la libreta: en la práctica, no se sale nunca. */
+const VIDA_SESION_MS = 365 * 24 * 60 * 60 * 1000
+const RENOVAR_SESION_MS = 300 * 24 * 60 * 60 * 1000
 
 /** Devuelve el código a mandar por mail, o null si el email no está en el padrón (no se avisa afuera). */
 export async function pedirCodigo(email: string): Promise<{ egresado: Fila; codigo: string } | null> {
@@ -491,6 +497,9 @@ export async function egresadoDeSesion(token: string | null): Promise<Fila> {
   const { data } = await admin.from('egresados_sesiones').select('egresado_id, expira_at').eq('token_hash', sha256(token)).maybeSingle()
   const s = data as { egresado_id: string; expira_at: string } | null
   if (!s || new Date(s.expira_at).getTime() < Date.now()) throw fuera
+  if (new Date(s.expira_at).getTime() - Date.now() < RENOVAR_SESION_MS) {
+    await admin.from('egresados_sesiones').update({ expira_at: new Date(Date.now() + VIDA_SESION_MS).toISOString() }).eq('token_hash', sha256(token))
+  }
   const e = await egresadoPorId(s.egresado_id, admin)
   if (!e || e.estado === 'baja') throw fuera
   return e

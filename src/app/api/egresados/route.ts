@@ -16,6 +16,7 @@ import {
   reglamentoVigente,
 } from '@/lib/egresados/nucleo'
 import { mandarInvitacion } from '@/lib/egresados/emails'
+import { avisar, avisarATodos } from '@/lib/egresados/push'
 import type { CanjeStaff, ContenidoStaff, EgresadoStaff, PanelEgresados, TipoCanje, SucursalEgresados } from '@/lib/egresados/tipos'
 
 // ---------------------------------------------------------------------------
@@ -239,6 +240,9 @@ export async function POST(request: Request) {
           .eq('id', id)
         if (error) throw error
         if (nuevo === 'baja') await admin.from('egresados_sesiones').delete().eq('egresado_id', id)
+        if (nuevo === 'activo' && a.estado !== 'activo') {
+          void avisar(id, { titulo: 'Tu libreta está activa de nuevo ✓', cuerpo: 'Ya podés volver a usar tus beneficios. ¡Te esperamos!' }, admin)
+        }
         await auditar(admin, auth.user.id, 'egresado_estado', 'egresado', id, `${a.nombre}: ${a.estado} → ${nuevo}`)
         return NextResponse.json({ ok: true, estado: nuevo })
       }
@@ -272,6 +276,12 @@ export async function POST(request: Request) {
           .eq('id', id)
         if (error) throw error
         await mantenimiento(admin)
+        const { data: dueño } = await admin.from('egresados_contenidos').select('egresado_id').eq('id', id).maybeSingle()
+        const eid = (dueño as { egresado_id: string } | null)?.egresado_id
+        if (eid && decision === 'aprobado') void avisar(eid, { titulo: '¡Publicación aprobada! 🙌', cuerpo: 'Gracias por contar tu experiencia en La Vieja Escuela.' }, admin)
+        if (eid && decision === 'rechazado') {
+          void avisar(eid, { titulo: 'Hay que corregir una publicación', cuerpo: `${texto(b.nota, 160) ?? 'Mirá el detalle en tu libreta.'} Podés mandar otro link.` }, admin)
+        }
         return NextResponse.json({ ok: true })
       }
 
@@ -289,6 +299,10 @@ export async function POST(request: Request) {
         })
         if (error) throw error
         await auditar(admin, auth.user.id, 'egresado_permiso', 'egresado', egresado_id, `Permiso del Director para el ${f}`)
+        void avisar(egresado_id, {
+          titulo: 'Tenés permiso del Director 🎓',
+          cuerpo: `Podés venir con ${texto(b.acompanante, 60) ?? 'un acompañante'} el ${f.split('-').reverse().join('/')}.`,
+        }, admin)
         return NextResponse.json({ ok: true })
       }
 
@@ -310,6 +324,7 @@ export async function POST(request: Request) {
         const { error } = await admin.from('egresados_reglamentos').insert({ version, titulo, texto: cuerpo, hash, creado_por: quien })
         if (error) throw error
         await auditar(admin, auth.user.id, 'egresados_reglamento', 'egresados_reglamento', String(version), `Publicó la versión ${version} del reglamento`)
+        void avisarATodos({ titulo: 'Hay un reglamento nuevo', cuerpo: 'Abrí tu libreta para leerlo y aceptarlo. Sin eso no se pueden usar los beneficios.' }, admin)
         return NextResponse.json({ ok: true, version })
       }
 

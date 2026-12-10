@@ -14,6 +14,7 @@ import {
 } from '@/lib/egresados/nucleo'
 import { mandarCodigo, mandarCopiaReglamento } from '@/lib/egresados/emails'
 import { extrasLibreta, guardarRedes, verificarContenido } from '@/lib/egresados/redes'
+import { avisar, clavePublicaPush, desuscribir, suscribir } from '@/lib/egresados/push'
 
 // ---------------------------------------------------------------------------
 // /api/egresados/publico — "Mi libreta" desde la landing (solo Santa Fe).
@@ -86,6 +87,23 @@ export async function POST(request: Request) {
         // Revisión automática: si el link es suyo y menciona a LVE, el equipo lo aprueba con un toque.
         const v = await verificarContenido(String(b.id ?? ''))
         return ok({ ok: true, verificacion: v ? { estado: v.estado, motivo: v.motivo } : null })
+      }
+      case 'push_clave':
+        return ok({ clave: clavePublicaPush() })
+      case 'push_alta': {
+        const e = await egresadoDeSesion(token)
+        await suscribir(e.id, b.suscripcion, request.headers.get('x-cliente-ua'))
+        return ok({ ok: true })
+      }
+      case 'push_baja': {
+        const e = await egresadoDeSesion(token)
+        await desuscribir(e.id, b.endpoint)
+        return ok({ ok: true })
+      }
+      case 'push_prueba': {
+        const e = await egresadoDeSesion(token)
+        const n = await avisar(e.id, { titulo: '¡Avisos activados! 🔔', cuerpo: `Hola ${e.nombre.split(' ')[0]}, así te vamos a avisar las novedades de tu libreta.` })
+        return ok({ ok: true, enviados: n })
       }
       case 'salir':
         await salir(token)

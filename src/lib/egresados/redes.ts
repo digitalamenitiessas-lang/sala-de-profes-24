@@ -450,6 +450,9 @@ async function asignarHistoria(admin: TiendaDb, mencionId: string, egresadoId: s
   }
   await admin.from('egresados_contenidos').update(cambios).eq('id', t.id)
   await admin.from('instagram_menciones').update({ contenido_id: t.id }).eq('id', mencionId)
+  void import('./push')
+    .then((m) => m.avisar(egresadoId, { titulo: 'Registramos tu historia ✓', cuerpo: `Vimos tu mención a @${cuenta}. ¡Gracias! Queda para que el equipo la apruebe.` }, admin))
+    .catch(() => {})
 }
 
 export async function procesarWebhook(evento: EventoWebhook): Promise<number> {
