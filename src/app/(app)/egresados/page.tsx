@@ -8,7 +8,8 @@
 // encargado. Reglamento y ajustes: socio.
 // ---------------------------------------------------------------------------
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { toast } from 'sonner'
 import useSWR from 'swr'
 import { Award, ExternalLink, FileSignature, History, Lock, Megaphone, ScanLine, Users } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -18,6 +19,7 @@ import { apiFetcher } from '@/lib/swr/fetchers'
 import { LoadingState } from '@/components/ui/LoadingState'
 import { EmptyState } from '@/components/ui/EmptyState'
 import type { PanelEgresados } from '@/lib/egresados/tipos'
+import type { PanelRedes } from '@/lib/egresados/redes-tipos'
 import { Escaner } from './_components/Escaner'
 import { Padron } from './_components/Padron'
 import { Contenido } from './_components/Contenido'
@@ -35,6 +37,28 @@ export default function EgresadosPage() {
   const esSocio = profile?.role === 'socio'
   const [tab, setTab] = useState<Tab>('escanear')
   const { data, error, mutate } = useSWR<PanelEgresados>(puedeVer ? '/api/egresados' : null, apiFetcher)
+  // Redes y menciones van aparte: si fallan, el resto del panel sigue andando.
+  const { data: redes, mutate: mutRedes } = useSWR<PanelRedes>(
+    data?.modo === 'central' && esManager ? '/api/egresados/redes' : null,
+    apiFetcher,
+    { shouldRetryOnError: false },
+  )
+  const recargar = () => {
+    void mutate()
+    void mutRedes()
+  }
+
+  // Vuelta de la conexión con Instagram (Meta redirige a /egresados?instagram=…)
+  useEffect(() => {
+    const p = new URLSearchParams(window.location.search)
+    const ok = p.get('instagram')
+    const err = p.get('instagram_error')
+    if (!ok && !err) return
+    if (ok) toast.success('Instagram de LVE conectado')
+    if (err) toast.error(err, { duration: 10000 })
+    setTimeout(() => setTab('reglamento'), 0)
+    window.history.replaceState({}, '', window.location.pathname)
+  }, [])
 
   if (loading) return <LoadingState />
   if (!puedeVer) {
@@ -108,10 +132,10 @@ export default function EgresadosPage() {
 
       {tab === 'escanear' && <Escaner onRegistrado={() => void mutate()} />}
       {tab !== 'escanear' && !data && !error && <LoadingState />}
-      {tab === 'padron' && central && <Padron data={central} onCambio={() => void mutate()} />}
-      {tab === 'contenido' && central && <Contenido data={central} puedeRevisar={esManager} onCambio={() => void mutate()} />}
+      {tab === 'padron' && central && <Padron data={central} redes={redes} onCambio={recargar} />}
+      {tab === 'contenido' && central && <Contenido data={central} redes={redes} puedeRevisar={esManager} onCambio={recargar} />}
       {tab === 'canjes' && data && <Canjes canjes={data.canjes} puedeAnular={!!central && esManager} onCambio={() => void mutate()} />}
-      {tab === 'reglamento' && central && <Reglamento data={central} esSocio={esSocio} onCambio={() => void mutate()} />}
+      {tab === 'reglamento' && central && <Reglamento data={central} redes={redes} esSocio={esSocio} onCambio={recargar} />}
     </div>
   )
 }

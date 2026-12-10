@@ -7,10 +7,27 @@ import { errorToast, successToast } from '@/lib/toast-helpers'
 import { NOMBRE_CANJE, NOMBRE_SUCURSAL, type ContenidoStaff, type PanelEgresados } from '@/lib/egresados/tipos'
 import { fmtFechaHora, postJson, relativo } from './util'
 import { usePregunta } from './Pregunta'
+import { InsigniaVerificacion, Menciones } from './Redes'
+import type { PanelRedes } from '@/lib/egresados/redes-tipos'
 
 type Central = Extract<PanelEgresados, { modo: 'central' }>
 
-export function Contenido({ data, onCambio, puedeRevisar }: { data: Central; onCambio: () => void; puedeRevisar: boolean }) {
+export function Contenido({ data, redes, onCambio, puedeRevisar }: { data: Central; redes?: PanelRedes; onCambio: () => void; puedeRevisar: boolean }) {
+  const [aprobando, setAprobando] = useState(false)
+  const verificadas = data.contenidos.filter((c) => c.estado === 'enviado' && redes?.verificaciones[c.id]?.estado === 'ok').length
+  const nombres = new Map(data.lista.map((e) => [e.id, e.nombre]))
+  async function aprobarVerificadas() {
+    setAprobando(true)
+    try {
+      const r = await postJson<{ aprobadas: number }>('/api/egresados/redes', { accion: 'aprobar_verificadas' })
+      successToast(r.aprobadas === 1 ? '1 publicación aprobada' : `${r.aprobadas} publicaciones aprobadas`)
+      onCambio()
+    } catch (e) {
+      errorToast('No se pudo aprobar', e)
+    } finally {
+      setAprobando(false)
+    }
+  }
   const revisar = data.contenidos.filter((c) => c.estado === 'enviado')
   const esperando = data.contenidos.filter((c) => c.estado === 'pendiente')
   const deuda = data.contenidos.filter((c) => c.estado === 'vencido' || c.estado === 'rechazado')
@@ -25,9 +42,27 @@ export function Contenido({ data, onCambio, puedeRevisar }: { data: Central; onC
           : 'La suspensión automática está apagada.'}
       </p>
 
-      <Grupo titulo="Para revisar" vacio="No hay publicaciones nuevas para revisar." items={revisar} render={(c) => <Item key={c.id} c={c} onCambio={onCambio} puedeRevisar={puedeRevisar} />} />
-      <Grupo titulo="Esperando que la suban" vacio="Nadie debe publicaciones." items={esperando} render={(c) => <Item key={c.id} c={c} onCambio={onCambio} puedeRevisar={puedeRevisar} />} />
-      <Grupo titulo="Vencidas o rechazadas" vacio="Ninguna." items={deuda} render={(c) => <Item key={c.id} c={c} onCambio={onCambio} puedeRevisar={puedeRevisar} />} />
+      {puedeRevisar && verificadas > 0 && (
+        <button
+          type="button"
+          disabled={aprobando}
+          onClick={() => void aprobarVerificadas()}
+          className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#006d5a] text-sm font-bold text-white disabled:opacity-50"
+        >
+          {aprobando ? 'Aprobando…' : `Aprobar las verificadas (${verificadas})`}
+        </button>
+      )}
+
+      <Grupo titulo="Para revisar" vacio="No hay publicaciones nuevas para revisar." items={revisar} render={(c) => <Item key={c.id} c={c} v={redes?.verificaciones[c.id]} conRedes={!!redes} onCambio={onCambio} puedeRevisar={puedeRevisar} />} />
+      <Grupo titulo="Esperando que la suban" vacio="Nadie debe publicaciones." items={esperando} render={(c) => <Item key={c.id} c={c} v={redes?.verificaciones[c.id]} conRedes={!!redes} onCambio={onCambio} puedeRevisar={puedeRevisar} />} />
+      <Grupo titulo="Vencidas o rechazadas" vacio="Ninguna." items={deuda} render={(c) => <Item key={c.id} c={c} v={redes?.verificaciones[c.id]} conRedes={!!redes} onCambio={onCambio} puedeRevisar={puedeRevisar} />} />
+
+      {redes && (
+        <section>
+          <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#7d6c64]">Menciones a LVE (30 días)</h3>
+          <Menciones menciones={redes.menciones} nombres={nombres} />
+        </section>
+      )}
     </div>
   )
 }
@@ -43,7 +78,9 @@ function Grupo({ titulo, vacio, items, render }: { titulo: string; vacio: string
   )
 }
 
-function Item({ c, onCambio, puedeRevisar }: { c: ContenidoStaff; onCambio: () => void; puedeRevisar: boolean }) {
+function Item({
+  c, v, conRedes, onCambio, puedeRevisar,
+}: { c: ContenidoStaff; v: PanelRedes['verificaciones'][string] | undefined; conRedes: boolean; onCambio: () => void; puedeRevisar: boolean }) {
   const [ocupado, setOcupado] = useState(false)
   const { preguntar, ventana } = usePregunta()
 
@@ -95,6 +132,7 @@ function Item({ c, onCambio, puedeRevisar }: { c: ContenidoStaff; onCambio: () =
           Ver la publicación <ExternalLink className="size-3.5" aria-hidden />
         </a>
       )}
+      {c.link && conRedes && <InsigniaVerificacion v={v} contenidoId={c.id} onCambio={onCambio} />}
       {puedeRevisar && (
         <div className="mt-2 flex flex-wrap gap-2">
           {c.estado === 'enviado' && (

@@ -13,6 +13,7 @@ import {
   salir,
 } from '@/lib/egresados/nucleo'
 import { mandarCodigo, mandarCopiaReglamento } from '@/lib/egresados/emails'
+import { extrasLibreta, guardarRedes, verificarContenido } from '@/lib/egresados/redes'
 
 // ---------------------------------------------------------------------------
 // /api/egresados/publico — "Mi libreta" desde la landing (solo Santa Fe).
@@ -47,8 +48,16 @@ export async function POST(request: Request) {
       }
       case 'entrar':
         return ok(await entrar(String(b.email ?? ''), String(b.codigo ?? '')))
-      case 'libreta':
-        return ok({ libreta: await libretaDe(await egresadoDeSesion(token)) })
+      case 'libreta': {
+        const e = await egresadoDeSesion(token)
+        const [libreta, extras] = await Promise.all([libretaDe(e), extrasLibreta(e.id)])
+        return ok({ libreta: extras ? { ...libreta, ...extras } : libreta })
+      }
+      case 'redes': {
+        const e = await egresadoDeSesion(token)
+        await guardarRedes(e.id, { instagram: b.instagram, tiktok: b.tiktok })
+        return ok({ ok: true })
+      }
       case 'qr':
         return ok({ qr: await qrDeSesion(await egresadoDeSesion(token)) })
       case 'aceptar': {
@@ -74,7 +83,9 @@ export async function POST(request: Request) {
       }
       case 'contenido': {
         await cargarLinkContenido(await egresadoDeSesion(token), String(b.id ?? ''), String(b.link ?? ''))
-        return ok({ ok: true })
+        // Revisión automática: si el link es suyo y menciona a LVE, el equipo lo aprueba con un toque.
+        const v = await verificarContenido(String(b.id ?? ''))
+        return ok({ ok: true, verificacion: v ? { estado: v.estado, motivo: v.motivo } : null })
       }
       case 'salir':
         await salir(token)

@@ -10,6 +10,8 @@ import { Campo, INPUT } from '../../tienda/_components/campos'
 import { fmtPesos } from '../../tienda/_components/formato'
 import { Avatar } from './Avatar'
 import { usePregunta } from './Pregunta'
+import { RedesDePersona } from './Redes'
+import type { PanelRedes } from '@/lib/egresados/redes-tipos'
 import { ESTADO_UI, fmtFecha, fmtFechaHora, postJson } from './util'
 
 type Central = Extract<PanelEgresados, { modo: 'central' }>
@@ -25,7 +27,7 @@ function enSeisMeses(): string {
   return fechaAr(d)
 }
 
-export function Padron({ data, onCambio }: { data: Central; onCambio: () => void }) {
+export function Padron({ data, redes, onCambio }: { data: Central; redes?: PanelRedes; onCambio: () => void }) {
   const [alta, setAlta] = useState(false)
   const [abierto, setAbierto] = useState<string | null>(null)
   const ocupados = data.lista.filter((e) => e.tipo === 'abanderado' && e.estado !== 'baja').length
@@ -86,7 +88,7 @@ export function Padron({ data, onCambio }: { data: Central; onCambio: () => void
       <ul className="space-y-2">
         {filtrados.map((e) => (
           <li key={e.id}>
-            <Fila e={e} data={data} abierto={abierto === e.id} onToggle={() => setAbierto(abierto === e.id ? null : e.id)} onCambio={onCambio} />
+            <Fila e={e} data={data} redes={redes} abierto={abierto === e.id} onToggle={() => setAbierto(abierto === e.id ? null : e.id)} onCambio={onCambio} />
           </li>
         ))}
       </ul>
@@ -97,7 +99,7 @@ export function Padron({ data, onCambio }: { data: Central; onCambio: () => void
           <ul className="space-y-2 px-3 pb-3">
             {deBaja.map((e) => (
               <li key={e.id}>
-                <Fila e={e} data={data} abierto={abierto === e.id} onToggle={() => setAbierto(abierto === e.id ? null : e.id)} onCambio={onCambio} />
+                <Fila e={e} data={data} redes={redes} abierto={abierto === e.id} onToggle={() => setAbierto(abierto === e.id ? null : e.id)} onCambio={onCambio} />
               </li>
             ))}
           </ul>
@@ -165,8 +167,10 @@ function Alta({ onListo, onCancelar }: { onListo: () => void; onCancelar: () => 
 }
 
 function Fila({
-  e, data, abierto, onToggle, onCambio,
-}: { e: EgresadoStaff; data: Central; abierto: boolean; onToggle: () => void; onCambio: () => void }) {
+  e, data, redes, abierto, onToggle, onCambio,
+}: { e: EgresadoStaff; data: Central; redes?: PanelRedes; abierto: boolean; onToggle: () => void; onCambio: () => void }) {
+  const ig = redes?.redes[e.id]?.find((t) => t.red === 'instagram')
+  const faltaMes = !!redes?.conexion.conectada && e.tipo === 'abanderado' && e.estado === 'activo' && !redes.publicacion_mes[e.id]?.hecha
   const est = ESTADO_UI[e.estado]
   const vencido = !!e.vence_el && e.vence_el < fechaAr()
   return (
@@ -188,16 +192,22 @@ function Fila({
               </span>
             )}
             {!e.foto_url && <span className="rounded-full bg-[#f2efeb] px-2 py-0.5 text-[10px] font-semibold text-[#7d6c64]">Sin foto</span>}
+            {ig?.seguidores != null && (
+              <span className="rounded-full bg-[#0f1115] px-2 py-0.5 text-[10px] font-semibold text-white">
+                {new Intl.NumberFormat('es-AR', { notation: 'compact', maximumFractionDigits: 1 }).format(ig.seguidores)} seguidores
+              </span>
+            )}
+            {faltaMes && <span className="rounded-full bg-[#fdf6ec] px-2 py-0.5 text-[10px] font-semibold text-[#8a5410]">Falta la del mes</span>}
           </span>
         </span>
         <ChevronDown className={cn('size-4 shrink-0 text-[#7d6c64] transition-transform', abierto && 'rotate-180')} aria-hidden />
       </button>
-      {abierto && <Detalle e={e} data={data} onCambio={onCambio} />}
+      {abierto && <Detalle e={e} data={data} redes={redes} onCambio={onCambio} />}
     </div>
   )
 }
 
-function Detalle({ e, data, onCambio }: { e: EgresadoStaff; data: Central; onCambio: () => void }) {
+function Detalle({ e, data, redes, onCambio }: { e: EgresadoStaff; data: Central; redes?: PanelRedes; onCambio: () => void }) {
   const [f, setF] = useState({
     nombre: e.nombre,
     email: e.email,
@@ -295,6 +305,8 @@ function Detalle({ e, data, onCambio }: { e: EgresadoStaff; data: Central; onCam
       >
         Guardar datos
       </button>
+
+      {redes && <RedesDePersona id={e.id} instagram={e.instagram} tarjetas={redes.redes[e.id] ?? []} mes={redes.publicacion_mes[e.id]} onCambio={onCambio} />}
 
       <div className="rounded-xl bg-[#faf8f5] p-3">
         <p className="mb-2 flex items-center gap-1.5 text-xs font-bold text-[#3d2c24]">
