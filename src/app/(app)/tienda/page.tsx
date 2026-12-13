@@ -14,7 +14,7 @@
 import { useEffect, useRef, useState } from 'react'
 import useSWR, { mutate as mutateSWR } from 'swr'
 import { toast } from 'sonner'
-import { Lock, Settings2, ShoppingBag, Tag, AlertTriangle, RefreshCw, Search, BarChart3, Package, ExternalLink } from 'lucide-react'
+import { Lock, Settings2, ShoppingBag, Tag, AlertTriangle, RefreshCw, Search, BarChart3, Package, ExternalLink, ClipboardList } from 'lucide-react'
 import { playSchoolBell } from '@/lib/sounds'
 import { useProfileContext } from '@/lib/hooks/use-profile'
 import { isManagerOrAbove } from '@/lib/roles'
@@ -30,6 +30,7 @@ import { PromosTienda } from './_components/PromosTienda'
 import { ProductosTienda } from './_components/ProductosTienda'
 import { AgotadosTienda } from './_components/AgotadosTienda'
 import { NumerosTienda } from './_components/NumerosTienda'
+import { ListaParaVender } from './_components/ListaParaVender'
 import { fmtPesos } from './_components/formato'
 import { useAhora } from './_components/use-ahora'
 
@@ -75,6 +76,8 @@ const TABS: { key: EstadoVenta; label: string; ayuda: string; vacio: string }[] 
 ]
 
 type Panel = 'productos' | 'promos' | 'numeros' | 'ajustes'
+/** Pedidos: lo del día a día. Configuración: productos, promos, números y ajustes. */
+type Vista = 'pedidos' | 'configuracion'
 
 const PANELES: { key: Panel; label: string; titulo: string; icono: typeof Package }[] = [
   { key: 'productos', label: 'Productos', titulo: 'Productos: así se ven en la web', icono: Package },
@@ -160,7 +163,12 @@ const MENSAJE_OK: Record<AccionVenta, string> = {
 export default function TiendaPage() {
   const { profile, loading: cargandoPerfil } = useProfileContext()
   const [tabElegida, setTab] = useState<EstadoVenta | null>(null)
-  const [panel, setPanel] = useState<Panel | null>(null)
+  const [vista, setVista] = useState<Vista>('pedidos')
+  const [panel, setPanel] = useState<Panel>('productos')
+  const irA = (p: Panel) => {
+    setVista('configuracion')
+    setPanel(p)
+  }
   const [busqueda, setBusqueda] = useState('')
   const ahora = useAhora()
 
@@ -255,55 +263,77 @@ export default function TiendaPage() {
 
       {esManager && (
         <>
-          <EstadoTiendaWeb onAjustes={() => setPanel('ajustes')} />
-          <div role="group" aria-label="Gestión de la tienda" className="grid grid-cols-4 gap-2">
-            {PANELES.map((p) => {
-              const activo = panel === p.key
-              const Icono = p.icono
-              return (
-                <button
-                  key={p.key}
-                  type="button"
-                  onClick={() => setPanel((v) => (v === p.key ? null : p.key))}
-                  aria-expanded={activo}
-                  aria-controls="tienda-panel"
-                  className={`flex h-16 flex-col items-center justify-center gap-1 rounded-2xl text-[11px] font-semibold ring-1 active:scale-95 ${
-                    activo ? 'bg-[#3d2c24] text-white ring-[#3d2c24]' : 'bg-white text-[#3d2c24] ring-[#ebe6df]'
-                  }`}
-                >
-                  <Icono className="size-5" aria-hidden />
-                  {p.label}
-                </button>
-              )
-            })}
+          <EstadoTiendaWeb onAjustes={() => irA('ajustes')} />
+          <div role="tablist" aria-label="Secciones de la tienda" className="grid grid-cols-2 gap-1 rounded-2xl bg-[#f2efeb] p-1">
+            {(
+              [
+                { key: 'pedidos', label: 'Pedidos', Icono: ClipboardList, n: conteos ? (conteos.pendiente_pago ?? 0) + (conteos.pagado ?? 0) : 0 },
+                { key: 'configuracion', label: 'Configuración', Icono: Settings2, n: 0 },
+              ] as const
+            ).map((v) => (
+              <button
+                key={v.key}
+                type="button"
+                role="tab"
+                aria-selected={vista === v.key}
+                onClick={() => setVista(v.key)}
+                className={`flex min-h-12 items-center justify-center gap-1.5 rounded-xl text-sm font-semibold ${
+                  vista === v.key ? 'bg-white text-[#3d2c24] shadow-sm' : 'text-[#7d6c64]'
+                }`}
+              >
+                <v.Icono className="size-4" aria-hidden />
+                {v.label}
+                {v.n > 0 && <span className="rounded-full bg-[#fdf6ec] px-1.5 text-[10px] font-bold tabular-nums text-[#d4943a]">{v.n}</span>}
+              </button>
+            ))}
           </div>
         </>
       )}
 
-      {esManager && panel && (
+      {esManager && vista === 'configuracion' ? (
         <FadeIn>
-          <section id="tienda-panel" aria-labelledby="tienda-panel-titulo" className="rounded-2xl bg-[#f3efe9] p-3">
-            <div className="mb-3 flex items-center justify-between gap-2 px-1">
-              <h2 id="tienda-panel-titulo" className="text-sm font-bold text-[#3d2c24]">
+          <div className="space-y-3">
+            <ListaParaVender onIr={(d) => setPanel(d)} />
+            <div role="tablist" aria-label="Configuración de la tienda" className="grid grid-cols-4 gap-2">
+              {PANELES.map((p) => {
+                const activo = panel === p.key
+                const Icono = p.icono
+                return (
+                  <button
+                    key={p.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={activo}
+                    aria-controls="tienda-panel"
+                    onClick={() => setPanel(p.key)}
+                    className={`flex h-16 flex-col items-center justify-center gap-1 rounded-2xl text-[11px] font-semibold ring-1 active:scale-95 ${
+                      activo ? 'bg-[#3d2c24] text-white ring-[#3d2c24]' : 'bg-white text-[#3d2c24] ring-[#ebe6df]'
+                    }`}
+                  >
+                    <Icono className="size-5" aria-hidden />
+                    {p.label}
+                  </button>
+                )
+              })}
+            </div>
+            <section id="tienda-panel" role="tabpanel" aria-labelledby="tienda-panel-titulo" className="rounded-2xl bg-[#f3efe9] p-3">
+              <h2 id="tienda-panel-titulo" className="mb-3 px-1 text-sm font-bold text-[#3d2c24]">
                 {PANELES.find((p) => p.key === panel)?.titulo}
               </h2>
-              <button type="button" onClick={() => setPanel(null)} className="h-9 rounded-lg px-2 text-xs font-semibold text-[#7d6c64]">
-                Cerrar
-              </button>
-            </div>
-            {panel === 'productos' ? (
-              <ProductosTienda />
-            ) : panel === 'ajustes' ? (
-              <AjustesTienda />
-            ) : panel === 'promos' ? (
-              <PromosTienda />
-            ) : (
-              <NumerosTienda />
-            )}
-          </section>
+              {panel === 'productos' ? (
+                <ProductosTienda />
+              ) : panel === 'ajustes' ? (
+                <AjustesTienda />
+              ) : panel === 'promos' ? (
+                <PromosTienda />
+              ) : (
+                <NumerosTienda />
+              )}
+            </section>
+          </div>
         </FadeIn>
-      )}
-
+      ) : (
+      <>
       {/* Resumen del día */}
       {hoy && conteos && (
         <div className="grid grid-cols-3 gap-2">
@@ -407,6 +437,8 @@ export default function TiendaPage() {
           </StaggerList>
         )}
       </div>
+      </>
+      )}
     </div>
   )
 }

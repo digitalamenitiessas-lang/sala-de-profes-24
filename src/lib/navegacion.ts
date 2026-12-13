@@ -123,19 +123,29 @@ const SOCIO_MORE: ExpandableNavItem = {
       ],
     },
     {
-      label: 'Operación',
+      label: 'Ventas y clientes',
       items: [
         { label: 'Ventas', href: '/ventas', icon: BarChart3, description: 'Facturación y tickets sincronizados desde Fudo' },
         { label: 'Tienda web', href: '/tienda', icon: ShoppingBag, description: 'Ventas de la web: cobrar, enviar y entregar' },
         { label: 'Egresados', href: '/egresados', icon: Award, description: 'Abanderados: escanear la libreta y ver los consumos' },
         { label: 'Reportes', href: '/admin/reportes', icon: BookOpen, description: 'Food cost, márgenes y ventas por período' },
+      ],
+    },
+    {
+      label: 'Salón',
+      items: [
         { label: 'Protocolos', href: '/protocolos', icon: Sparkles, description: 'Baño, tolva y descartables: asignar, foto y registro' },
         { label: 'Descartables', href: '/stock/descartables', icon: Package, description: 'Vasos y tapas que se descuentan solos al vender para llevar' },
         { label: 'Salón', href: '/salon', icon: Armchair, description: 'Tareas y control del servicio' },
+        { label: 'Vajilla', href: '/vajilla', icon: Wine, description: 'Control de roturas, faltantes y reposición' },
+      ],
+    },
+    {
+      label: 'Cocina',
+      items: [
         { label: 'Producción', href: '/cocina/produccion', icon: Hammer, description: 'Órdenes y plan de producción' },
         { label: 'Horneado', href: '/cocina/horneado', icon: Croissant, description: 'Medialunas, bollitos y tortillas: cuántas hornear, qué sobró y el control contra Fudo' },
         { label: 'Recetario de platos', href: '/recetario', icon: BookOpen, description: 'Qué lleva cada plato: costo, compras y armado' },
-        { label: 'Vajilla', href: '/vajilla', icon: Wine, description: 'Control de roturas, faltantes y reposición' },
       ],
     },
     {
@@ -174,18 +184,28 @@ const ENCARGADO_MORE: ExpandableNavItem = {
       ],
     },
     {
-      label: 'Operación',
+      label: 'Ventas y clientes',
       items: [
         { label: 'Tienda web', href: '/tienda', icon: ShoppingBag, description: 'Ventas de la web: cobrar, enviar y entregar' },
         { label: 'Egresados', href: '/egresados', icon: Award, description: 'Abanderados: escanear la libreta y ver los consumos' },
         { label: 'Reportes', href: '/admin/reportes', icon: BookOpen, description: 'Food cost, márgenes y ventas por período' },
+      ],
+    },
+    {
+      label: 'Salón',
+      items: [
         { label: 'Protocolos', href: '/protocolos', icon: Sparkles, description: 'Baño, tolva y descartables: asignar, foto y registro' },
         { label: 'Descartables', href: '/stock/descartables', icon: Package, description: 'Vasos y tapas que se descuentan solos al vender para llevar' },
         { label: 'Salón', href: '/salon', icon: Armchair, description: 'Servicio y tareas del salón' },
+        { label: 'Vajilla', href: '/vajilla', icon: Wine, description: 'Faltantes, roturas y reposición' },
+      ],
+    },
+    {
+      label: 'Cocina',
+      items: [
         { label: 'Producción', href: '/cocina/produccion', icon: Hammer, description: 'Órdenes y plan de producción' },
         { label: 'Horneado', href: '/cocina/horneado', icon: Croissant, description: 'Medialunas, bollitos y tortillas: cuántas hornear, qué sobró y el control contra Fudo' },
         { label: 'Recetario de platos', href: '/recetario', icon: BookOpen, description: 'Qué lleva cada plato: costo, compras y armado' },
-        { label: 'Vajilla', href: '/vajilla', icon: Wine, description: 'Faltantes, roturas y reposición' },
       ],
     },
     {

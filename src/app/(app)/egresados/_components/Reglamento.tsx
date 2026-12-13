@@ -8,7 +8,6 @@ import type { PanelEgresados } from '@/lib/egresados/tipos'
 import { Campo, INPUT, Seccion } from '../../tienda/_components/campos'
 import { fmtFechaHora, postJson } from './util'
 import { usePregunta } from './Pregunta'
-import { ConexionInstagram } from './Redes'
 import type { PanelRedes } from '@/lib/egresados/redes-tipos'
 
 type Central = Extract<PanelEgresados, { modo: 'central' }>
@@ -118,7 +117,6 @@ export function Reglamento({ data, redes, esSocio, onCambio }: { data: Central; 
 
   return (
     <div className="space-y-3">
-      <ConexionInstagram redes={redes} esSocio={esSocio} onCambio={onCambio} />
       <div className="flex gap-3 rounded-2xl bg-white p-3 ring-1 ring-[#ebe6df]">
         <FileSignature className="size-6 shrink-0 text-[#006d5a]" aria-hidden />
         <div className="text-xs text-[#7d6c64]">

@@ -11,7 +11,7 @@
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import useSWR from 'swr'
-import { Award, Crown, ExternalLink, FileSignature, History, Lock, Megaphone, ScanLine, Users } from 'lucide-react'
+import { Award, Crown, ExternalLink, FileSignature, History, Instagram, Lock, Megaphone, ScanLine, Users } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useProfileContext } from '@/lib/hooks/use-profile'
 import { isManagerOrAbove } from '@/lib/roles'
@@ -26,10 +26,22 @@ import { Contenido } from './_components/Contenido'
 import { Canjes } from './_components/Canjes'
 import { Reglamento } from './_components/Reglamento'
 import { Club } from './_components/Club'
+import { ConexionInstagram } from './_components/Redes'
 
 const ROLES = new Set(['socio', 'encargado', 'barista', 'runner'])
 
-type Tab = 'escanear' | 'padron' | 'contenido' | 'canjes' | 'reglamento' | 'club'
+type Tab = 'escanear' | 'padron' | 'contenido' | 'canjes' | 'reglamento' | 'club' | 'instagram'
+/** Mostrador: lo de la caja (todo el equipo). Gestión: padrón, contenido, club, reglamento e Instagram. */
+type Area = 'mostrador' | 'gestion'
+const AREA_DE: Record<Tab, Area> = {
+  escanear: 'mostrador',
+  canjes: 'mostrador',
+  padron: 'gestion',
+  contenido: 'gestion',
+  club: 'gestion',
+  reglamento: 'gestion',
+  instagram: 'gestion',
+}
 
 export default function EgresadosPage() {
   const { profile, loading } = useProfileContext()
@@ -57,7 +69,7 @@ export default function EgresadosPage() {
     if (!ok && !err) return
     if (ok) toast.success('Instagram de LVE conectado')
     if (err) toast.error(err, { duration: 10000 })
-    setTimeout(() => setTab('reglamento'), 0)
+    setTimeout(() => setTab('instagram'), 0)
     window.history.replaceState({}, '', window.location.pathname)
   }, [])
 
@@ -68,22 +80,21 @@ export default function EgresadosPage() {
 
   const central = data?.modo === 'central' ? data : null
   const porRevisar = central?.contenidos.filter((c) => c.estado === 'enviado').length ?? 0
-  const tabs: { key: Tab; label: string; icon: typeof ScanLine; badge?: number }[] = [
+  const conGestion = Boolean(central && esManager)
+  const area: Area = conGestion ? AREA_DE[tab] : 'mostrador'
+  type ItemTab = { key: Tab; label: string; icon: typeof ScanLine; badge?: number }
+  const tabsMostrador: ItemTab[] = [
     { key: 'escanear', label: 'Escanear', icon: ScanLine },
-    ...(central && esManager
-      ? [
-          { key: 'padron' as const, label: 'Padrón', icon: Users },
-          { key: 'contenido' as const, label: 'Contenido', icon: Megaphone, badge: porRevisar },
-        ]
-      : []),
     { key: 'canjes', label: 'Consumos', icon: History },
-    ...(central && esManager
-      ? [
-          { key: 'club' as const, label: 'Club', icon: Crown },
-          { key: 'reglamento' as const, label: 'Reglamento', icon: FileSignature },
-        ]
-      : []),
   ]
+  const tabsGestion: ItemTab[] = [
+    { key: 'padron', label: 'Padrón', icon: Users },
+    { key: 'contenido', label: 'Contenido', icon: Megaphone, badge: porRevisar },
+    { key: 'club', label: 'Club', icon: Crown },
+    { key: 'reglamento', label: 'Reglamento', icon: FileSignature },
+    { key: 'instagram', label: 'Instagram', icon: Instagram },
+  ]
+  const tabs = area === 'gestion' ? tabsGestion : tabsMostrador
 
   return (
     <div className="mx-auto max-w-2xl space-y-4 px-4 pb-28 pt-4">
@@ -110,7 +121,39 @@ export default function EgresadosPage() {
         )}
       </header>
 
-      <nav className={cn('grid gap-1 rounded-2xl bg-[#f2efeb] p-1', tabs.length > 5 ? 'grid-cols-6' : tabs.length > 3 ? 'grid-cols-5' : 'grid-cols-2')} aria-label="Secciones">
+      {conGestion && (
+        <div role="tablist" aria-label="Áreas" className="grid grid-cols-2 gap-1 rounded-2xl bg-[#3d2c24]/5 p-1">
+          {(
+            [
+              { key: 'mostrador', label: 'Mostrador', ayuda: 'Escanear y consumos', inicio: 'escanear' },
+              { key: 'gestion', label: 'Gestión', ayuda: 'Padrón, contenido y club', inicio: 'padron' },
+            ] as const
+          ).map((a) => (
+            <button
+              key={a.key}
+              type="button"
+              role="tab"
+              aria-selected={area === a.key}
+              onClick={() => area !== a.key && setTab(a.inicio)}
+              className={cn(
+                'relative flex min-h-12 flex-col items-center justify-center rounded-xl',
+                area === a.key ? 'bg-[#005938] text-white shadow-sm' : 'text-[#3d2c24]',
+              )}
+            >
+              <span className="text-sm font-bold">{a.label}</span>
+              <span className={cn('text-[10px]', area === a.key ? 'text-white/80' : 'text-[#7d6c64]')}>{a.ayuda}</span>
+              {a.key === 'gestion' && area !== 'gestion' && porRevisar > 0 && (
+                <span className="absolute right-2 top-1.5 rounded-full bg-[#c2413d] px-1.5 text-[10px] font-bold text-white">
+                  {porRevisar}
+                  <span className="sr-only"> contenidos por revisar</span>
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <nav className={cn('grid gap-1 rounded-2xl bg-[#f2efeb] p-1', tabs.length >= 5 ? 'grid-cols-5' : tabs.length === 4 ? 'grid-cols-4' : 'grid-cols-2')} aria-label="Secciones">
         {tabs.map((t) => (
           <button
             key={t.key}
@@ -143,6 +186,7 @@ export default function EgresadosPage() {
       {tab === 'canjes' && data && <Canjes canjes={data.canjes} puedeAnular={!!central && esManager} onCambio={() => void mutate()} />}
       {tab === 'club' && central && <Club lista={central.lista} esSocio={esSocio} />}
       {tab === 'reglamento' && central && <Reglamento data={central} redes={redes} esSocio={esSocio} onCambio={recargar} />}
+      {tab === 'instagram' && central && <ConexionInstagram redes={redes} esSocio={esSocio} onCambio={recargar} />}
     </div>
   )
 }
