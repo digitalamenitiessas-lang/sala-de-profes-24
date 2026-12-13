@@ -37,8 +37,10 @@ function aProducto(id: string, a: Record<string, unknown> | undefined): Producto
   if (!a) return null
   const precio = typeof a.price === 'number' && Number.isFinite(a.price) ? a.price : null
   if (precio === null) return null
+  // Con control de stock pero sin stock cargado en Fudo cuenta como 0 (agotado),
+  // para que la web nunca venda sin límite.
   const control = a.stockControl !== false
-  const stock = control && typeof a.stock === 'number' && Number.isFinite(a.stock) ? a.stock : null
+  const stock = !control ? null : typeof a.stock === 'number' && Number.isFinite(a.stock) ? a.stock : 0
   return { id, nombre: String(a.name ?? ''), precio, stock, activo: a.active !== false }
 }
 
@@ -72,7 +74,7 @@ export async function buscarProductosFudo(texto: string): Promise<ProductoFudo[]
       id: String(p.id),
       nombre: p.name,
       precio: p.price,
-      stock: p.stockControl === false ? null : p.stock,
+      stock: p.stockControl === false ? null : typeof p.stock === 'number' ? p.stock : 0,
       activo: p.active !== false,
     }))
 }
