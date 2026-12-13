@@ -42,7 +42,7 @@ function motivoClub(f: Ficha, t: TipoCanje): string | null {
   if (t === 'bienvenida' && !c.bienvenida) return 'Ya usó su café de bienvenida.'
   if (t === 'cumple' && !c.cumple.disponible) return 'El regalo de cumpleaños no está disponible hoy.'
   if (t === 'regalo' && !c.regalo?.disponible) return 'El regalo del plan todavía no está disponible.'
-  if (t === 'cafe' && c.cafes.quedan <= 0) return `Ya usó los ${c.cafes.incluidos} cafés de ${c.mes}.`
+  if (t === 'cafe' && c.cafes.quedan <= 0) return c.cafes_por === 'dia' ? 'Ya tomó su café de hoy. Mañana tiene otro.' : c.cafes.incluidos === 1 ? `Ya usó su café de ${c.mes}.` : `Ya usó los ${c.cafes.incluidos} cafés de ${c.mes}.`
   if (t === 'cuarto' && c.cuarto.quedan <= 0) return `Ya retiró su 1/4 de café de ${c.mes}.`
   if (t === 'box' && c.box.quedan <= 0) return `Ya retiró su box dulce de ${c.mes}.`
   return null
@@ -55,7 +55,7 @@ function resumenClub(f: Ficha): string {
   if (c.cumple.disponible) le.push(`¡CUMPLE! ${c.cumple.regalo.toLowerCase()}`)
   if (c.regalo?.disponible) le.push(c.regalo.texto)
   if (c.bienvenida) le.push('café de bienvenida')
-  if (c.cafes.quedan) le.push(`${c.cafes.quedan} ${c.cafes.quedan === 1 ? 'café' : 'cafés'}`)
+  if (c.cafes.quedan) le.push(c.cafes_por === 'dia' ? 'el café de hoy' : `${c.cafes.quedan} ${c.cafes.quedan === 1 ? 'café' : 'cafés'}`)
   if (c.cuarto.quedan) le.push('1/4 de café')
   if (c.box.quedan) le.push('box dulce')
   return `Plan ${c.plan.nombre}${le.length ? ` · le queda: ${le.join(', ')}` : ''}${c.descuentos.length ? ` · ${c.descuentos.join(' y ')}` : ''}`
@@ -73,10 +73,20 @@ function ClubResumen({ f }: { f: Ficha }) {
         {c.cumple.disponible && <Beneficio titulo={`Cumpleaños: ${c.cumple.regalo}`} d={{ disponible: true, motivo: null }} />}
         {c.regalo?.disponible && <Beneficio titulo={`Regalo: ${c.regalo.texto}`} d={{ disponible: true, motivo: null }} />}
         {c.bienvenida && <Beneficio titulo="Café de bienvenida" d={{ disponible: true, motivo: null }} />}
-        {c.cafes.incluidos > 0 && <Linea titulo={`Cafés de ${c.mes}`} quedan={c.cafes.quedan} total={c.cafes.incluidos} />}
+        {c.cafes.incluidos > 0 &&
+          (c.cafes_por === 'dia' ? (
+            <Beneficio titulo="Café de hoy" d={c.cafes.quedan > 0 ? { disponible: true, motivo: null } : { disponible: false, motivo: `Ya lo tomó hoy · lleva ${c.cafes_del_mes ?? 0} en ${c.mes}` }} />
+          ) : (
+            <Linea titulo={c.cafes.incluidos === 1 ? `Café de ${c.mes}` : `Cafés de ${c.mes}`} quedan={c.cafes.quedan} total={c.cafes.incluidos} />
+          ))}
         {c.cuarto.incluidos > 0 && <Linea titulo="1/4 de café" quedan={c.cuarto.quedan} total={c.cuarto.incluidos} />}
         {c.box.incluidos > 0 && <Linea titulo="Box dulce" quedan={c.box.quedan} total={c.box.incluidos} />}
       </div>
+      {c.cafes.incluidos > 0 && c.plan.cafe_detalle && (
+        <p className="rounded-xl bg-[#e8f5f1] px-3 py-2 text-xs font-semibold text-[#005938]">
+          Café gratis: solo {c.plan.cafe_detalle}, para tomar en el salón. Otro café lo paga con su descuento.
+        </p>
+      )}
       {c.descuentos.length > 0 && (
         <p className="rounded-xl bg-[#fff7e6] px-3 py-2 text-xs font-semibold text-[#8a5410]">Descuento: {c.descuentos.join(' · ')}</p>
       )}

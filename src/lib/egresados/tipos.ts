@@ -36,6 +36,13 @@ export type PlanClub = {
   lema: string
   precio: number
   cafes_mes: number
+  /** Cafés por día (1 = un café gratis todos los días). Si es mayor a 0, manda sobre cafes_mes. */
+  cafes_dia: number
+  /** Qué cafés entran en el café gratis (ej. "Espresso doble, lungo, americano o cortado"). */
+  cafe_detalle: string
+  /** Lugares de socios fundadores (0 = sin tope) y cuántos quedan (null = sin tope). */
+  cupo: number
+  quedan?: number | null
   cuarto_mes: number
   cuarto_detalle: string
   box_mes: number
@@ -88,6 +95,10 @@ export type BeneficiosClub = {
   mes: string
   bienvenida: boolean
   cafes: Cupo
+  /** Si el cupo de cafés es por día (se renueva cada mañana) o por mes. */
+  cafes_por?: 'dia' | 'mes'
+  /** Cafés canjeados en lo que va del mes. */
+  cafes_del_mes?: number
   cuarto: Cupo
   box: Cupo
   descuentos: string[]
@@ -119,6 +130,8 @@ export type CanjeResumen = {
   registrado_por: string
   anulado: boolean
   created_at: string
+  /** Plan del Club que tenía al canjear (null: abanderado o canje viejo). */
+  plan?: PlanId | null
 }
 
 /** Lo que ve el equipo al escanear el QR. */

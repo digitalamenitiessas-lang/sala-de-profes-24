@@ -4,7 +4,7 @@ import { auditar } from '@/lib/tienda/staff'
 import { faltaMigracion } from '@/lib/tienda/db'
 import { modoEgresados, respuestaError } from '@/lib/egresados/central'
 import { db, ErrorEgresados, hoyAr } from '@/lib/egresados/nucleo'
-import { avisarEventoNuevo, guardarEvento, guardarPlan, mantenimientoClub, panelClub } from '@/lib/egresados/club'
+import { avisarEventoNuevo, guardarEvento, guardarPlan, mantenimientoClub, movimientosClub, panelClub } from '@/lib/egresados/club'
 
 // ---------------------------------------------------------------------------
 // /api/egresados/club — Club LVE (planes de egresados), solo Santa Fe.
@@ -78,6 +78,8 @@ export async function POST(request: Request) {
         if (error) throw error
         return NextResponse.json({ ok: true })
       }
+      case 'movimientos':
+        return NextResponse.json(await movimientosClub(b, admin), { headers: { 'Cache-Control': 'no-store' } })
       case 'repasar':
         return NextResponse.json({ ok: true, ...(await mantenimientoClub(admin)) })
       default:

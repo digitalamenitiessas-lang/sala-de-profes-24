@@ -1,7 +1,7 @@
 import { db, ErrorEgresados, hoyAr } from './nucleo'
 import { SITIO_WEB } from '@/lib/tienda/web'
 import type { TiendaDb } from '@/lib/tienda/db'
-import type { BeneficiosClub, Cupo, EventoClub, PlanClub, PlanId, SuscripcionClub, TipoCanje } from './tipos'
+import type { BeneficiosClub, Cupo, EventoClub, PlanClub, PlanId, SucursalEgresados, SuscripcionClub, TipoCanje } from './tipos'
 
 // ---------------------------------------------------------------------------
 // Club LVE — planes mensuales de los egresados (Gratis, Premium, Gold).
@@ -90,6 +90,9 @@ function aPlan(r: Record<string, unknown>): PlanClub {
     lema: String(r.lema ?? ''),
     precio: Number(r.precio ?? 0),
     cafes_mes: Number(r.cafes_mes ?? 0),
+    cafes_dia: Number(r.cafes_dia ?? 0),
+    cafe_detalle: String(r.cafe_detalle ?? ''),
+    cupo: Number(r.cupo ?? 0),
     cuarto_mes: Number(r.cuarto_mes ?? 0),
     cuarto_detalle: String(r.cuarto_detalle ?? ''),
     box_mes: Number(r.box_mes ?? 0),
@@ -108,6 +111,12 @@ export async function leerPlanes(admin: TiendaDb = db(), soloActivos = false): P
   const { data, error } = await admin.from('club_planes').select('*').order('orden')
   if (error) throw error
   const planes = ((data ?? []) as Record<string, unknown>[]).map(aPlan)
+  // Socios fundadores: cuántos lugares quedan en los planes con cupo.
+  if (planes.some((p) => p.cupo > 0)) {
+    const { data: subs } = await admin.from('club_suscripciones').select('plan').in('estado', ['activa', 'pausada'])
+    const ocupados = (id: string) => ((subs ?? []) as { plan: string }[]).filter((s) => s.plan === id).length
+    for (const p of planes) p.quedan = p.cupo > 0 ? Math.max(0, p.cupo - ocupados(p.id)) : null
+  }
   return soloActivos ? planes.filter((p) => p.activo) : planes
 }
 
@@ -123,6 +132,10 @@ export function descuentosDe(p: PlanClub): string[] {
 
 function inicioMesAr(): string {
   return `${hoyAr().slice(0, 8)}01T03:00:00.000Z`
+}
+
+function inicioDiaAr(): string {
+  return `${hoyAr()}T03:00:00.000Z`
 }
 
 function cupo(incluidos: number, usados: number): Cupo {
@@ -159,7 +172,7 @@ async function suscripcionVigente(egresadoId: string, admin: TiendaDb): Promise<
 }
 
 /** Plan que corresponde hoy (si venció lo pagado, Gratis). */
-function planEfectivo(e: FilaClub): PlanId {
+export function planEfectivo(e: Pick<FilaClub, 'plan' | 'plan_hasta'>): PlanId {
   const p = (e.plan ?? 'gratis') as PlanId
   if (p === 'gratis') return p
   if (e.plan_hasta && e.plan_hasta < hoyAr()) return 'gratis'
@@ -174,13 +187,17 @@ export async function beneficiosDe(e: FilaClub, admin: TiendaDb = db()): Promise
     const plan = planes.find((p) => p.id === id) ?? planes.find((p) => p.id === 'gratis')
     if (!plan) return null
     const [mes, unicos, sus, cobros, dni] = await Promise.all([
-      admin.from('egresados_canjes').select('tipo').eq('egresado_id', e.id).eq('anulado', false).gte('created_at', inicioMesAr()).in('tipo', ['cafe', 'cuarto', 'box']),
+      admin.from('egresados_canjes').select('tipo, created_at').eq('egresado_id', e.id).eq('anulado', false).gte('created_at', inicioMesAr()).in('tipo', ['cafe', 'cuarto', 'box']),
       admin.from('egresados_canjes').select('tipo, created_at').eq('egresado_id', e.id).eq('anulado', false).in('tipo', ['bienvenida', 'cumple', 'regalo']),
       suscripcionVigente(e.id, admin),
       admin.from('club_suscripciones').select('cobros').eq('egresado_id', e.id).eq('plan', id),
       dniDe(e.id, admin).catch(() => null),
     ])
-    const usados = (t: string) => ((mes.data ?? []) as { tipo: string }[]).filter((c) => c.tipo === t).length
+    const delMes = (mes.data ?? []) as { tipo: string; created_at: string }[]
+    const usados = (t: string) => delMes.filter((c) => c.tipo === t).length
+    const porDia = plan.cafes_dia > 0
+    const cafesHoy = delMes.filter((c) => c.tipo === 'cafe' && c.created_at >= inicioDiaAr()).length
+    const incluyeCafe = porDia || plan.cafes_mes > 0
     const una = ((unicos.data ?? []) as { tipo: string; created_at: string }[])
     const cumpleUsado = una.some((c) => c.tipo === 'cumple' && Date.now() - new Date(c.created_at).getTime() < 300 * 86400_000)
     const enFecha = cumpleEnRango(e.cumple ?? null)
@@ -190,8 +207,11 @@ export async function beneficiosDe(e: FilaClub, admin: TiendaDb = db()): Promise
       plan,
       plan_hasta: id === 'gratis' ? null : (e.plan_hasta ?? null),
       mes: MESES[Number(hoyAr().slice(5, 7)) - 1],
-      bienvenida: !una.some((c) => c.tipo === 'bienvenida'),
-      cafes: cupo(plan.cafes_mes, usados('cafe')),
+      // El café de bienvenida queda solo para planes sin café propio.
+      bienvenida: !incluyeCafe && !una.some((c) => c.tipo === 'bienvenida'),
+      cafes: porDia ? cupo(plan.cafes_dia, cafesHoy) : cupo(plan.cafes_mes, usados('cafe')),
+      cafes_por: porDia ? 'dia' : 'mes',
+      cafes_del_mes: usados('cafe'),
       cuarto: cupo(plan.cuarto_mes, usados('cuarto')),
       box: cupo(plan.box_mes, usados('box')),
       descuentos: descuentosDe(plan),
@@ -255,7 +275,10 @@ export async function validarCanjeClub(e: FilaClub, tipo: TipoCanje, admin: Tien
   }
   if (tipo === 'bienvenida' && !b.bienvenida) throw new ErrorEgresados('Ya usó su café de bienvenida.', 409, 'no_disponible')
   if (tipo === 'cafe' && b.cafes.quedan <= 0) {
-    throw new ErrorEgresados(b.cafes.incluidos ? `Ya usó los ${b.cafes.incluidos} cafés de ${b.mes}.` : `Su plan ${nombre} no incluye cafés del mes.`, 409, 'no_disponible')
+    const ya = b.cafes_por === 'dia'
+      ? 'Ya tomó su café de hoy. Mañana tiene otro.'
+      : b.cafes.incluidos === 1 ? `Ya usó su café de ${b.mes}.` : `Ya usó los ${b.cafes.incluidos} cafés de ${b.mes}.`
+    throw new ErrorEgresados(b.cafes.incluidos ? ya : `Su plan ${nombre} no incluye cafés.`, 409, 'no_disponible')
   }
   if (tipo === 'cuarto' && b.cuarto.quedan <= 0) {
     throw new ErrorEgresados(b.cuarto.incluidos ? `Ya retiró su 1/4 de café de ${b.mes}.` : `Su plan ${nombre} no incluye el 1/4 de café.`, 409, 'no_disponible')
@@ -360,6 +383,9 @@ export async function suscribir(e: FilaClub, planId: unknown, payerEmail: unknow
   const planes = await leerPlanes(admin, true)
   const plan = planes.find((p) => p.id === planId && p.id !== 'gratis')
   if (!plan || plan.precio <= 0) throw new ErrorEgresados('Elegí un plan.')
+  if (plan.quedan === 0) {
+    throw new ErrorEgresados(`Se completaron los lugares de socios fundadores de ${plan.nombre}. Te avisamos por email cuando abramos más.`, 409, 'cupo_lleno')
+  }
   if (!(await dniDe(e.id, admin))) throw new ErrorEgresados('Cargá tu DNI antes de pagar.', 409, 'falta_dni')
   const email = String(payerEmail ?? e.email).trim().toLowerCase()
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new ErrorEgresados('Revisá el email de Mercado Pago.')
@@ -380,6 +406,7 @@ export async function suscribir(e: FilaClub, planId: unknown, payerEmail: unknow
     mp_preapproval_id: pre.id,
     estado: 'pendiente',
     payer_email: email,
+    fundador: plan.cupo > 0,
   })
   if (error) throw error
   return { url: pre.init_point }
@@ -695,6 +722,9 @@ export async function guardarPlan(b: Record<string, unknown>, admin: TiendaDb = 
     lema: t(b.lema, 140),
     precio: id === 'gratis' ? 0 : n(b.precio, 2_000_000),
     cafes_mes: n(b.cafes_mes, 60),
+    cafes_dia: n(b.cafes_dia, 5),
+    cafe_detalle: t(b.cafe_detalle, 120),
+    cupo: n(b.cupo, 100_000),
     cuarto_mes: n(b.cuarto_mes, 10),
     cuarto_detalle: t(b.cuarto_detalle, 80),
     box_mes: n(b.box_mes, 10),
@@ -884,4 +914,126 @@ export async function bajasStaff(admin: TiendaDb = db()) {
       created_at: r.created_at as string,
     }
   })
+}
+
+// --- Movimientos: cada canje con quién, cuándo, dónde y con qué plan --------------------
+
+export type MovimientoClub = {
+  id: string
+  fecha: string
+  /** Día (AAAA-MM-DD) y hora (0-23) en horario argentino. */
+  dia: string
+  hora: number
+  sucursal: SucursalEgresados
+  tipo: TipoCanje
+  detalle: string | null
+  monto: number
+  plan: PlanId | null
+  persona: 'abanderado' | 'egresado'
+  egresado_id: string
+  nombre: string
+  dni: string | null
+  registrado_por: string
+  anulado: boolean
+}
+
+export type Conteo = { clave: string; cantidad: number }
+
+export type MovimientosClub = {
+  desde: string
+  hasta: string
+  filas: MovimientoClub[]
+  /** Si hay más canjes que los que se devolvieron (tope de filas). */
+  recortado: boolean
+  resumen: {
+    canjes: number
+    cafes: number
+    personas: number
+    valor: number
+    por_dia: Conteo[]
+    por_hora: Conteo[]
+    por_sucursal: Conteo[]
+    por_tipo: Conteo[]
+    por_plan: Conteo[]
+    por_persona: (Conteo & { nombre: string })[]
+    por_caja: Conteo[]
+  }
+}
+
+const TOPE_MOVIMIENTOS = 5000
+const ES_CAFE = new Set<TipoCanje>(['cafe', 'bienvenida'])
+
+function contar<T>(filas: T[], clave: (f: T) => string): Conteo[] {
+  const m = new Map<string, number>()
+  for (const f of filas) m.set(clave(f), (m.get(clave(f)) ?? 0) + 1)
+  return [...m.entries()].map(([clave, cantidad]) => ({ clave, cantidad }))
+}
+
+/** Canjes entre dos días (horario argentino), con filtros, y sus totales. */
+export async function movimientosClub(
+  f: { desde?: unknown; hasta?: unknown; sucursal?: unknown; tipo?: unknown; persona?: unknown },
+  admin: TiendaDb = db(),
+): Promise<MovimientosClub> {
+  const esDia = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
+  const hoy = hoyAr()
+  const hasta = esDia(f.hasta) ? f.hasta : hoy
+  const desde = esDia(f.desde) && f.desde <= hasta ? f.desde : hasta
+  let q = admin
+    .from('egresados_canjes')
+    .select('id, egresado_id, tipo, detalle, monto, sucursal, registrado_por, anulado, created_at, plan, egresados(nombre, dni, tipo)')
+    .gte('created_at', `${desde}T03:00:00.000Z`)
+    .lt('created_at', new Date(new Date(`${hasta}T03:00:00.000Z`).getTime() + 86400_000).toISOString())
+    .order('created_at', { ascending: false })
+    .limit(TOPE_MOVIMIENTOS + 1)
+  if (f.sucursal === 'santa-fe' || f.sucursal === '24-de-septiembre') q = q.eq('sucursal', f.sucursal)
+  if (typeof f.tipo === 'string' && f.tipo) q = q.eq('tipo', f.tipo)
+  const { data, error } = await q
+  if (error) throw error
+  let filas = ((data ?? []) as Record<string, unknown>[]).map((r): MovimientoClub => {
+    const e = r.egresados as { nombre?: string; dni?: string | null; tipo?: string } | null
+    // Hora argentina: UTC-3 fijo, sin horario de verano.
+    const local = new Date(new Date(r.created_at as string).getTime() - 3 * 3600_000).toISOString()
+    return {
+      id: r.id as string,
+      fecha: r.created_at as string,
+      dia: local.slice(0, 10),
+      hora: Number(local.slice(11, 13)),
+      sucursal: r.sucursal as SucursalEgresados,
+      tipo: r.tipo as TipoCanje,
+      detalle: (r.detalle as string | null) ?? null,
+      monto: Number(r.monto ?? 0),
+      plan: (r.plan as PlanId | null) ?? null,
+      persona: e?.tipo === 'abanderado' ? 'abanderado' : 'egresado',
+      egresado_id: r.egresado_id as string,
+      nombre: e?.nombre ?? '—',
+      dni: e?.dni ?? null,
+      registrado_por: (r.registrado_por as string) ?? '',
+      anulado: Boolean(r.anulado),
+    }
+  })
+  if (f.persona === 'abanderado' || f.persona === 'egresado') filas = filas.filter((x) => x.persona === f.persona)
+  const recortado = filas.length > TOPE_MOVIMIENTOS
+  if (recortado) filas = filas.slice(0, TOPE_MOVIMIENTOS)
+  const ok = filas.filter((x) => !x.anulado)
+  const nombres = new Map(ok.map((x) => [x.egresado_id, x.nombre]))
+  const orden = (a: Conteo, b: Conteo) => b.cantidad - a.cantidad
+  return {
+    desde,
+    hasta,
+    filas,
+    recortado,
+    resumen: {
+      canjes: ok.length,
+      cafes: ok.filter((x) => ES_CAFE.has(x.tipo)).length,
+      personas: nombres.size,
+      valor: ok.reduce((a, x) => a + x.monto, 0),
+      por_dia: contar(ok, (x) => x.dia).sort((a, b) => a.clave.localeCompare(b.clave)),
+      por_hora: contar(ok, (x) => String(x.hora).padStart(2, '0')).sort((a, b) => a.clave.localeCompare(b.clave)),
+      por_sucursal: contar(ok, (x) => x.sucursal).sort(orden),
+      por_tipo: contar(ok, (x) => x.tipo).sort(orden),
+      por_plan: contar(ok, (x) => (x.persona === 'abanderado' ? 'abanderado' : (x.plan ?? 'sin dato'))).sort(orden),
+      por_persona: contar(ok, (x) => x.egresado_id).sort(orden).slice(0, 15).map((c) => ({ ...c, nombre: nombres.get(c.clave) ?? '—' })),
+      por_caja: contar(ok, (x) => x.registrado_por || '—').sort(orden),
+    },
+  }
 }

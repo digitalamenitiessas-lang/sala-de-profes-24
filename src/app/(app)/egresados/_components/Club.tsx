@@ -15,6 +15,7 @@ import { errorToast } from '@/lib/toast-helpers'
 import type { EventoStaff, PanelClub } from '@/lib/egresados/club'
 import type { EgresadoStaff, PlanClub, PlanId } from '@/lib/egresados/tipos'
 import { fmtFecha, fmtFechaHora, postJson } from './util'
+import { Movimientos } from './Movimientos'
 
 const INPUT = 'h-10 w-full rounded-xl bg-white px-3 text-sm text-[#3d2c24] ring-1 ring-[#ebe6df] focus:outline-none focus:ring-2 focus:ring-[#006d5a]'
 const ICONO: Record<PlanId, typeof Coffee> = { gratis: Coffee, premium: Medal, gold: Crown }
@@ -80,6 +81,7 @@ export function Club({ lista, esSocio }: { lista: EgresadoStaff[]; esSocio: bool
         </p>
       )}
 
+      <Movimientos planes={data.planes} />
       <Eventos eventos={data.eventos} onCambio={() => void mutate()} />
       <Suscripciones data={data} repasando={repasando} onRepasar={() => void repasar()} />
       <Bajas data={data} esSocio={esSocio} onCambio={() => void mutate()} />
@@ -87,7 +89,7 @@ export function Club({ lista, esSocio }: { lista: EgresadoStaff[]; esSocio: bool
       <section className="space-y-2">
         <h2 className="text-sm font-bold text-[#3d2c24]">Planes</h2>
         <p className="text-xs text-[#7d6c64]">
-          Los cupos se renuevan el 1° de cada mes. Si cambiás el precio, vale para las suscripciones nuevas: las que ya están siguen con su monto.
+          El café por día se renueva cada mañana (si un plan tiene café por día, no usa el cupo por mes). Lo demás se renueva el 1° de cada mes. Si cambiás el precio, vale para las suscripciones nuevas: las que ya están siguen con su monto.
         </p>
         {data.planes.map((p) => (
           <EditorPlan key={p.id} plan={p} editable={esSocio} onGuardado={() => void mutate()} />
@@ -248,7 +250,8 @@ function EditorPlan({ plan, editable, onGuardado }: { plan: PlanClub; editable: 
           <span>Frase corta</span>
           <input disabled={!editable} value={p.lema} onChange={(e) => setP({ ...p, lema: e.target.value })} className={INPUT} />
         </label>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {num('cafes_dia', 'Cafés por día')}
           {num('cafes_mes', 'Cafés por mes')}
           {num('cuarto_mes', '1/4 de café por mes')}
           {num('box_mes', 'Box dulce por mes')}
@@ -268,6 +271,16 @@ function EditorPlan({ plan, editable, onGuardado }: { plan: PlanClub; editable: 
           <span>Qué café es el 1/4</span>
           <input disabled={!editable} value={p.cuarto_detalle} onChange={(e) => setP({ ...p, cuarto_detalle: e.target.value })} className={INPUT} />
         </label>
+        <label className="block space-y-1 text-[11px] font-semibold text-[#7d6c64]">
+          <span>Qué cafés entran en el café gratis</span>
+          <input disabled={!editable} value={p.cafe_detalle} placeholder="Ej. Espresso doble, lungo, americano o cortado" onChange={(e) => setP({ ...p, cafe_detalle: e.target.value })} className={INPUT} />
+        </label>
+        {plan.id !== 'gratis' && (
+          <div className="grid grid-cols-2 items-end gap-2">
+            {num('cupo', 'Lugares de socios fundadores (0 = sin tope)')}
+            <p className="pb-2 text-[11px] text-[#7d6c64]">{plan.cupo > 0 ? `Quedan ${plan.quedan ?? 0} de ${plan.cupo}. Al llenarse, la web deja de ofrecer este plan.` : 'Sin tope: se puede suscribir cualquiera.'}</p>
+          </div>
+        )}
         <div className="grid grid-cols-2 gap-2">
           {num('descuento_salon', 'Descuento en el salón', '%')}
           {num('descuento_cuarto', 'Descuento en cuartos', '%')}

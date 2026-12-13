@@ -52,7 +52,7 @@ export async function POST(request: Request) {
         return ok(await entrar(String(b.email ?? ''), String(b.codigo ?? '')))
       // --- Club LVE ---
       case 'planes':
-        return ok({ planes: (await club.leerPlanes(undefined, true)).map(({ activo: _a, orden: _o, ...p }) => p), cobro: club.cobroDisponible() })
+        return ok({ planes: (await club.leerPlanes(undefined, true)).map(({ activo: _a, orden: _o, cupo: _c, ...p }) => p), cobro: club.cobroDisponible() })
       case 'alta_club': {
         // Si el email ya existe, no se avisa: se manda el código igual y entra a su libreta.
         await club.altaClub({ nombre: b.nombre, email: b.email, telefono: b.telefono, acepta: b.acepta, cumple: b.cumple, dni: b.dni })

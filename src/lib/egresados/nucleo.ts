@@ -12,7 +12,7 @@ import type {
   TipoCanje,
   TipoEgresado,
 } from './tipos'
-import { beneficiosDe, validarCanjeClub } from './club'
+import { beneficiosDe, planEfectivo, validarCanjeClub } from './club'
 
 // ---------------------------------------------------------------------------
 // Egresados LVE — lógica central. Corre SOLO en Santa Fe (dueña del padrón).
@@ -292,10 +292,11 @@ function aCanje(r: Record<string, unknown>): CanjeResumen {
     registrado_por: r.registrado_por as string,
     anulado: Boolean(r.anulado),
     created_at: r.created_at as string,
+    plan: (r.plan as CanjeResumen['plan']) ?? null,
   }
 }
 
-const COLS_CANJE = 'id, egresado_id, tipo, detalle, monto, sucursal, acompanante, registrado_por, anulado, created_at'
+const COLS_CANJE = 'id, egresado_id, tipo, detalle, monto, sucursal, acompanante, registrado_por, anulado, created_at, plan'
 
 async function estadoActual(e: Fila, admin = db()) {
   const [vigente, acept] = await Promise.all([reglamentoVigente(admin), ultimaAceptacion(e.id, admin)])
@@ -368,7 +369,7 @@ export type DatosCanje = {
 export async function registrarCanje(d: DatosCanje, sucursal: SucursalEgresados, registradoPor: string): Promise<{ ficha: Ficha; canje: CanjeResumen }> {
   const admin = db()
   const id = leerPase(d.pase)
-  const tipos: TipoCanje[] = ['carta', 'menu', 'cafe', 'producto', 'otro', 'bienvenida', 'cuarto', 'box']
+  const tipos: TipoCanje[] = ['carta', 'menu', 'cafe', 'producto', 'otro', 'bienvenida', 'cuarto', 'box', 'cumple', 'regalo']
   if (!tipos.includes(d.tipo)) throw new ErrorEgresados('Elegí qué consumió.')
   const e = await egresadoPorId(id, admin)
   if (!e) throw new ErrorEgresados('No encontramos a esa persona.', 404, 'no_encontrado')
@@ -399,6 +400,8 @@ export async function registrarCanje(d: DatosCanje, sucursal: SucursalEgresados,
       acompanante: !!d.acompanante,
       permiso_id: permisoId,
       registrado_por: registradoPor.slice(0, 120),
+      // Foto del plan al canjear: sirve para cruzar consumos con lo que pagaba.
+      plan: e.tipo === 'egresado' ? planEfectivo(e) : null,
     })
     .select(COLS_CANJE)
     .single()

@@ -114,6 +114,8 @@ const NOMBRE: Record<string, string> = {
   bienvenida: 'tu café de bienvenida',
   cuarto: 'tu 1/4 de café del mes',
   box: 'tu box dulce del mes',
+  cumple: 'tu regalo de cumpleaños',
+  regalo: 'el regalo de tu plan',
 }
 
 export function avisoCanje(egresadoId: string, tipo: string, horas: number, abanderado: boolean) {
