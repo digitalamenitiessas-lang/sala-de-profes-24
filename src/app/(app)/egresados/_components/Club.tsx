@@ -285,6 +285,16 @@ function EditorPlan({ plan, editable, onGuardado }: { plan: PlanClub; editable: 
           {num('descuento_salon', 'Descuento en el salón', '%')}
           {num('descuento_cuarto', 'Descuento en cuartos', '%')}
         </div>
+        <div className="flex flex-wrap gap-4 text-xs font-semibold text-[#3d2c24]">
+          <label className="flex min-h-10 items-center gap-2">
+            <input type="checkbox" disabled={!editable} checked={p.descuento_llevar} onChange={(e) => setP({ ...p, descuento_llevar: e.target.checked })} className="size-4 accent-[#006d5a]" />
+            El descuento vale también para llevar
+          </label>
+          <label className="flex min-h-10 items-center gap-2">
+            <input type="checkbox" disabled={!editable} checked={p.descuento_efectivo} onChange={(e) => setP({ ...p, descuento_efectivo: e.target.checked })} className="size-4 accent-[#006d5a]" />
+            Solo pagando en efectivo
+          </label>
+        </div>
         <label className="block space-y-1 text-[11px] font-semibold text-[#7d6c64]">
           <span className="flex items-center gap-1">
             <Sparkles className="size-3" aria-hidden /> Otros beneficios (uno por línea)

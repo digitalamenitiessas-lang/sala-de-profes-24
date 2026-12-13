@@ -48,6 +48,10 @@ export type PlanClub = {
   box_mes: number
   descuento_cuarto: number
   descuento_salon: number
+  /** El descuento del salón vale también para llevar. */
+  descuento_llevar: boolean
+  /** El descuento del salón vale solo pagando en efectivo. */
+  descuento_efectivo: boolean
   extras: string[]
   /** Regalo de cumpleaños (ej. "Desayuno de cumpleaños"). */
   cumple: string
