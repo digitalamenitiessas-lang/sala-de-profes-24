@@ -7,7 +7,7 @@ import { toast } from 'sonner'
 import { playSchoolBell } from '@/lib/sounds'
 import { cn } from '@/lib/utils'
 import { errorToast } from '@/lib/toast-helpers'
-import { NOMBRE_CANJE, NOMBRE_SUCURSAL, NOMBRE_TIPO, type Ficha, type TipoCanje } from '@/lib/egresados/tipos'
+import { CAFES_CLUB, CAFES_CON_LECHE, LECHES_CLUB, NOMBRE_CANJE, NOMBRE_SUCURSAL, NOMBRE_TIPO, type CafeClub, type Ficha, type LecheClub, type TipoCanje } from '@/lib/egresados/tipos'
 import { INPUT } from '../../tienda/_components/campos'
 import { Avatar } from './Avatar'
 import { fmtFechaHora, postJson } from './util'
@@ -306,6 +306,9 @@ function FichaCanje({
     : ficha.hoy.carta.disponible ? 'carta' : ficha.hoy.menu.disponible ? 'menu' : 'cafe'
   const [tipo, setTipo] = useState<TipoCanje>(primero)
   const [detalle, setDetalle] = useState('')
+  const [cafe, setCafe] = useState<CafeClub | null>(null)
+  const [leche, setLeche] = useState<LecheClub>('Entera')
+  const [stockAviso, setStockAviso] = useState<{ ok: boolean; mensaje: string } | null>(null)
   const [monto, setMonto] = useState('')
   const [acompanante, setAcompanante] = useState(false)
   const [guardando, setGuardando] = useState(false)
@@ -322,24 +325,33 @@ function FichaCanje({
     !ficha.puede_consumir ||
     (!esClub && tipo === 'carta' && !ficha.hoy.carta.disponible) ||
     (!esClub && tipo === 'menu' && !ficha.hoy.menu.disponible) ||
-    !!motivoClub(ficha, tipo)
+    !!motivoClub(ficha, tipo) ||
+    (tipo === 'cafe' && !cafe)
+  const conLeche = !!cafe && CAFES_CON_LECHE.includes(cafe)
   const medioFudo = esClub ? 'Club LVE' : 'Abanderados'
 
   async function registrar() {
     setGuardando(true)
     try {
-      const r = await postJson<{ ficha: Ficha }>('/api/egresados/escanear', {
+      const r = await postJson<{ ficha: Ficha; stock?: { ok: boolean; mensaje: string } | null }>('/api/egresados/escanear', {
         accion: 'canje',
         pase: ficha.pase,
         tipo,
         detalle,
+        ...(tipo === 'cafe' ? { cafe, leche: conLeche ? leche : null } : {}),
         monto: Number(monto.replace(/\./g, '').replace(',', '.')) || 0,
         acompanante,
       })
       onActualizar(r.ficha)
+      setStockAviso(r.stock ?? null)
       setHecho(true)
       playSchoolBell()
-      toast.success(`${NOMBRE_CANJE[tipo]} registrado`, { description: `En Fudo cargalo con el medio de pago "${medioFudo}".` })
+      if (tipo === 'cafe') {
+        toast.success(`${cafe} registrado`, { description: 'No lo cargues en Fudo: el café ya se descontó del stock.' })
+        if (r.stock && !r.stock.ok) toast.warning('Stock sin descontar', { description: r.stock.mensaje })
+      } else {
+        toast.success(`${NOMBRE_CANJE[tipo]} registrado`, { description: `En Fudo cargalo con el medio de pago "${medioFudo}".` })
+      }
       onRegistrado?.()
     } catch (e) {
       errorToast('No se pudo registrar', e)
@@ -421,7 +433,14 @@ function FichaCanje({
         <div className="space-y-2 rounded-2xl bg-[#e8f5f1] p-4 text-center">
           <CheckCircle2 className="mx-auto size-8 text-[#006d5a]" aria-hidden />
           <p className="text-sm font-bold text-[#3d2c24]">Listo, quedó registrado</p>
-          <p className="text-xs text-[#7d6c64]">Cargalo en Fudo con el medio de pago &quot;{medioFudo}&quot; al precio de lista.</p>
+          {tipo === 'cafe' ? (
+            <>
+              <p className="text-xs font-semibold text-[#3d2c24]">No lo cargues en Fudo: el café ya se descontó del stock.</p>
+              {stockAviso && !stockAviso.ok && <p className="text-xs font-semibold text-[#c2413d]">{stockAviso.mensaje}</p>}
+            </>
+          ) : (
+            <p className="text-xs text-[#7d6c64]">Cargalo en Fudo con el medio de pago &quot;{medioFudo}&quot; al precio de lista.</p>
+          )}
           <button ref={otro} type="button" onClick={onOtro} className="mx-auto flex h-11 items-center gap-1.5 rounded-xl bg-white px-4 text-sm font-semibold text-[#3d2c24] ring-1 ring-[#ebe6df]">
             <RotateCcw className="size-4" aria-hidden /> Escanear otra libreta
           </button>
@@ -446,8 +465,43 @@ function FichaCanje({
                 </button>
               ))}
             </div>
-            <div className="grid grid-cols-[1fr_8rem] gap-2">
-              <input value={detalle} onChange={(e) => setDetalle(e.target.value)} placeholder="Qué plato o producto" aria-label="Qué plato o producto" className={INPUT} />
+            {tipo === 'cafe' && (
+              <div className="space-y-2 rounded-xl bg-[#faf8f5] p-2.5">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#7d6c64]">¿Qué café toma?</p>
+                <div className="flex flex-wrap gap-2">
+                  {CAFES_CLUB.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      aria-pressed={cafe === c}
+                      onClick={() => setCafe(c)}
+                      className={cn('h-10 rounded-xl px-3 text-xs font-semibold ring-1', cafe === c ? 'bg-[#3d2c24] text-white ring-[#3d2c24]' : 'bg-white text-[#3d2c24] ring-[#ebe6df]')}
+                    >
+                      {c}
+                    </button>
+                  ))}
+                </div>
+                {conLeche && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] text-[#7d6c64]">Leche:</span>
+                    {LECHES_CLUB.map((l) => (
+                      <button
+                        key={l}
+                        type="button"
+                        aria-pressed={leche === l}
+                        onClick={() => setLeche(l)}
+                        className={cn('h-9 rounded-lg px-2.5 text-[11px] font-semibold ring-1', leche === l ? 'bg-[#006d5a] text-white ring-[#006d5a]' : 'bg-white text-[#3d2c24] ring-[#ebe6df]')}
+                      >
+                        {l}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <p className="text-[11px] text-[#7d6c64]">El sistema descuenta este café del stock. No se carga en Fudo.</p>
+              </div>
+            )}
+            <div className={cn('grid gap-2', tipo === 'cafe' ? 'grid-cols-[8rem]' : 'grid-cols-[1fr_8rem]')}>
+              {tipo !== 'cafe' && <input value={detalle} onChange={(e) => setDetalle(e.target.value)} placeholder="Qué plato o producto" aria-label="Qué plato o producto" className={INPUT} />}
               <input
                 inputMode="decimal"
                 value={monto}
@@ -473,7 +527,7 @@ function FichaCanje({
               onClick={() => void registrar()}
               className="h-12 w-full rounded-xl bg-[#006d5a] text-sm font-bold text-white disabled:opacity-40"
             >
-              {guardando ? 'Registrando…' : `Registrar ${NOMBRE_CANJE[tipo].toLowerCase()}`}
+              {guardando ? 'Registrando…' : tipo === 'cafe' && !cafe ? 'Elegí qué café toma' : `Registrar ${tipo === 'cafe' && cafe ? cafe.toLowerCase() : NOMBRE_CANJE[tipo].toLowerCase()}`}
             </button>
             <p className="text-[11px] text-[#7d6c64]">
               {esClub

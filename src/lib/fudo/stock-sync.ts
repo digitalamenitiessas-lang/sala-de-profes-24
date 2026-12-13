@@ -77,7 +77,7 @@ type FudoWriteContext = {
 }
 
 /** waste_return: se borró una merma (por ejemplo, una carga de horneado): lo descontado vuelve. */
-export type StockWriteReason = 'physical_count' | 'manual_adjustment' | 'waste' | 'waste_return' | 'reception'
+export type StockWriteReason = 'physical_count' | 'manual_adjustment' | 'waste' | 'waste_return' | 'reception' | 'club' | 'club_return'
 
 type StockWriteOptions = {
   reason?: StockWriteReason
@@ -104,7 +104,10 @@ type StockWriteOptions = {
   confirmadoUnidad?: boolean
 }
 
-const MOVEMENT_TYPE_BY_REASON: Record<StockWriteReason, 'ajuste' | 'merma' | 'entrada' | 'in'> = {
+const MOVEMENT_TYPE_BY_REASON: Record<StockWriteReason, 'ajuste' | 'merma' | 'entrada' | 'in' | 'uso'> = {
+  // Café gratis del Club LVE: consumo sin venta en Fudo (club_return: se anuló el canje)
+  club: 'uso',
+  club_return: 'in',
   physical_count: 'ajuste',
   manual_adjustment: 'ajuste',
   waste: 'merma',
@@ -114,7 +117,7 @@ const MOVEMENT_TYPE_BY_REASON: Record<StockWriteReason, 'ajuste' | 'merma' | 'en
 }
 
 /** Motivos que son un MOVIMIENTO (delta sobre lo que Fudo tiene ahora), nunca un absoluto */
-const DELTA_REASONS: ReadonlySet<StockWriteReason> = new Set(['waste', 'waste_return', 'reception'])
+const DELTA_REASONS: ReadonlySet<StockWriteReason> = new Set(['waste', 'waste_return', 'reception', 'club', 'club_return'])
 
 // La puesta a cero (/stock/conteo?modo=cero) son cientos de conteos seguidos:
 // no se avisa 'Se modifica stock' uno por uno. Se reconoce por la nota que
@@ -1058,6 +1061,10 @@ export async function syncToFudo(
       ? 'stock_reception'
       : writeReason === 'waste'
         ? 'stock_waste'
+        : writeReason === 'club'
+          ? 'stock_club'
+          : writeReason === 'club_return'
+            ? 'stock_club_anulado'
         : writeReason === 'waste_return'
           ? 'stock_waste_anulada'
           : 'manual_stock_write'
@@ -1256,7 +1263,7 @@ export async function syncToFudo(
     await encolarDeltaStock(admin, {
       stockItemId,
       delta: pendienteFudo.delta,
-      origen: writeReason === 'waste' ? 'merma' : writeReason === 'waste_return' ? 'merma_anulada' : 'recepcion',
+      origen: writeReason === 'waste' ? 'merma' : writeReason === 'waste_return' ? 'merma_anulada' : writeReason === 'club' ? 'club' : writeReason === 'club_return' ? 'club_anulado' : 'recepcion',
       error: pendienteFudo.error,
       nota: note,
       movimientoIds: movementId ? [movementId] : [],

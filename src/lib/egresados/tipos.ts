@@ -13,6 +13,14 @@ export const NOMBRE_SUCURSAL: Record<SucursalEgresados, string> = {
   '24-de-septiembre': '24 de Septiembre',
 }
 
+/** Cafés que entran en el café gratis del Club: se elige cuál al registrar y el sistema descuenta su receta del stock. */
+export const CAFES_CLUB = ['Espresso doble', 'Lungo', 'Americano', 'Cortado', 'Capuccino'] as const
+export type CafeClub = (typeof CAFES_CLUB)[number]
+/** Los que llevan leche (en Fudo va como opción aparte, "Leche … 100 ML"). */
+export const CAFES_CON_LECHE: readonly CafeClub[] = ['Cortado', 'Capuccino']
+export const LECHES_CLUB = ['Entera', 'Descremada', 'Deslactosada', 'Almendras'] as const
+export type LecheClub = (typeof LECHES_CLUB)[number]
+
 export const NOMBRE_CANJE: Record<TipoCanje, string> = {
   carta: 'Plato a la carta',
   menu: 'Menú del día',

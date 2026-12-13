@@ -3,7 +3,8 @@ import { requireRolActivo } from '@/lib/tienda/auth'
 import { auditar, nombreDe } from '@/lib/tienda/staff'
 import { SITIO_WEB } from '@/lib/tienda/web'
 import { faltaMigracion } from '@/lib/tienda/db'
-import { llamarCentral, modoEgresados, respuestaError } from '@/lib/egresados/central'
+import { llamarCentral, modoEgresados, respuestaError, sucursalActual } from '@/lib/egresados/central'
+import { devolverCafeClub } from '@/lib/egresados/stock-club'
 import {
   canjesDeSucursal,
   db,
@@ -349,13 +350,19 @@ export async function POST(request: Request) {
 
       case 'anular_canje': {
         const id = texto(b.id, 40)
-        const { data, error } = await admin.from('egresados_canjes').update({ anulado: true, anulado_por: quien }).eq('id', id ?? '').select('id, permiso_id').maybeSingle()
+        const { data, error } = await admin.from('egresados_canjes').update({ anulado: true, anulado_por: quien }).eq('id', id ?? '').select('id, permiso_id, tipo, sucursal').maybeSingle()
         if (error) throw error
-        const c = data as { id: string; permiso_id: string | null } | null
+        const c = data as { id: string; permiso_id: string | null; tipo: string; sucursal: string } | null
         if (!c) throw new ErrorEgresados('No encontramos ese canje.', 404)
         await admin.from('egresados_contenidos').delete().eq('canje_id', c.id).in('estado', ['pendiente', 'vencido'])
         if (c.permiso_id) await admin.from('egresados_permisos').update({ usado: false }).eq('id', c.permiso_id)
-        return NextResponse.json({ ok: true })
+        // Café del Club: lo descontado del stock vuelve (solo el de este local; el de la otra sucursal está en su Fudo)
+        let stock: string | null = null
+        if (c.tipo === 'cafe') {
+          if (c.sucursal === sucursalActual()) stock = (await devolverCafeClub(admin, c.id, auth.user.id)).mensaje || null
+          else stock = 'El café se había descontado del stock de la otra sucursal: si hace falta, que lo corrijan allá con un conteo.'
+        }
+        return NextResponse.json({ ok: true, stock })
       }
 
       default:

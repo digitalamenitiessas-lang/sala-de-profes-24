@@ -212,7 +212,7 @@ async function reintentarUno(admin: SupabaseClient, r: Reintento): Promise<{ ok:
       userId: r.created_by ?? undefined,
       entityType: 'fudo_reintento',
       entityId: r.id,
-      reason: r.origen === 'produccion' ? 'production' : r.origen === 'merma' ? 'waste' : r.origen === 'merma_anulada' ? 'waste_return' : 'reception',
+      reason: r.origen === 'produccion' ? 'production' : r.origen === 'merma' ? 'waste' : r.origen === 'merma_anulada' ? 'waste_return' : r.origen === 'club' ? 'club' : r.origen === 'club_anulado' ? 'club_return' : 'reception',
       note: r.nota ?? `Reintento automático (${r.origen})`,
     },
   )
