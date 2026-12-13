@@ -52,6 +52,8 @@ export type PlanClub = {
   descuento_llevar: boolean
   /** El descuento del salón vale solo pagando en efectivo. */
   descuento_efectivo: boolean
+  /** El descuento en cuartos de café vale solo pagando en efectivo. */
+  descuento_cuarto_efectivo: boolean
   extras: string[]
   /** Regalo de cumpleaños (ej. "Desayuno de cumpleaños"). */
   cumple: string

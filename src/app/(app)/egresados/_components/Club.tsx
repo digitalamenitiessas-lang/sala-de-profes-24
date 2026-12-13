@@ -292,7 +292,11 @@ function EditorPlan({ plan, editable, onGuardado }: { plan: PlanClub; editable: 
           </label>
           <label className="flex min-h-10 items-center gap-2">
             <input type="checkbox" disabled={!editable} checked={p.descuento_efectivo} onChange={(e) => setP({ ...p, descuento_efectivo: e.target.checked })} className="size-4 accent-[#006d5a]" />
-            Solo pagando en efectivo
+            Salón: solo pagando en efectivo
+          </label>
+          <label className="flex min-h-10 items-center gap-2">
+            <input type="checkbox" disabled={!editable} checked={p.descuento_cuarto_efectivo} onChange={(e) => setP({ ...p, descuento_cuarto_efectivo: e.target.checked })} className="size-4 accent-[#006d5a]" />
+            Cuartos: solo pagando en efectivo
           </label>
         </div>
         <label className="block space-y-1 text-[11px] font-semibold text-[#7d6c64]">

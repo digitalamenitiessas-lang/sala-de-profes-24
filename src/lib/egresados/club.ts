@@ -104,6 +104,7 @@ function aPlan(r: Record<string, unknown>): PlanClub {
     descuento_salon: Number(r.descuento_salon ?? 0),
     descuento_llevar: r.descuento_llevar === true,
     descuento_efectivo: r.descuento_efectivo === true,
+    descuento_cuarto_efectivo: r.descuento_cuarto_efectivo === true,
     extras: (r.extras as string[] | null) ?? [],
     cumple: String(r.cumple ?? ''),
     regalo: String(r.regalo ?? ''),
@@ -130,7 +131,7 @@ export async function leerPlanes(admin: TiendaDb = db(), soloActivos = false): P
 export function descuentosDe(p: PlanClub): string[] {
   const d: string[] = []
   if (p.descuento_salon > 0) d.push(`${p.descuento_salon}% en el salón${p.descuento_llevar ? ' y para llevar' : ''}${p.descuento_efectivo ? ', pagando en efectivo' : ''}`)
-  if (p.descuento_cuarto > 0) d.push(`${p.descuento_cuarto}% en cuartos de café para llevar`)
+  if (p.descuento_cuarto > 0) d.push(`${p.descuento_cuarto}% en cuartos de café para llevar${p.descuento_cuarto_efectivo ? ', pagando en efectivo' : ''}`)
   return d
 }
 
@@ -776,6 +777,7 @@ export async function guardarPlan(b: Record<string, unknown>, admin: TiendaDb = 
     descuento_salon: n(b.descuento_salon, 90),
     descuento_llevar: typeof b.descuento_llevar === 'boolean' ? b.descuento_llevar : undefined,
     descuento_efectivo: typeof b.descuento_efectivo === 'boolean' ? b.descuento_efectivo : undefined,
+    descuento_cuarto_efectivo: typeof b.descuento_cuarto_efectivo === 'boolean' ? b.descuento_cuarto_efectivo : undefined,
     extras,
     cumple: t(b.cumple, 80),
     regalo: t(b.regalo, 80),
