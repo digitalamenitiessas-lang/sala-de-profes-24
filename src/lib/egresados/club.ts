@@ -14,7 +14,9 @@ import type { BeneficiosClub, Cupo, EventoClub, PlanClub, PlanId, SucursalEgresa
 //   egresados.plan        plan que tiene hoy (lo que usa la caja)
 //   egresados.plan_hasta  hasta qué día está pago; pasada esa fecha vuelve a Gratis
 //
-// Los cupos (cafés, cuarto, box) se cuentan por mes calendario y se renuevan el 1°.
+// Los cupos mensuales (café del mes, cuarto, box) se cuentan por "mes de socio": se renuevan
+// el mismo día del mes en que la persona entró al Club (si entró un 31, el último día de los
+// meses más cortos). El café por día se renueva cada mañana.
 // ---------------------------------------------------------------------------
 
 const API_MP = 'https://api.mercadopago.com'
@@ -30,6 +32,8 @@ type FilaClub = {
   plan?: string | null
   plan_hasta?: string | null
   cumple?: string | null
+  /** Alta en el Club: de acá sale el día en que se renuevan los cupos. */
+  created_at?: string | null
 }
 
 // --- Mercado Pago ---------------------------------------------------------------
@@ -134,6 +138,37 @@ function inicioMesAr(): string {
   return `${hoyAr().slice(0, 8)}01T03:00:00.000Z`
 }
 
+/** Último día del mes (mes 1-12). */
+function ultimoDia(anio: number, mes: number): number {
+  return new Date(Date.UTC(anio, mes, 0)).getUTCDate()
+}
+
+function fechaDe(anio: number, mes: number, dia: number): string {
+  // mes puede salir de rango (0 o 13): Date lo acomoda al año correcto
+  const d = new Date(Date.UTC(anio, mes - 1, 1))
+  const a = d.getUTCFullYear()
+  const m = d.getUTCMonth() + 1
+  return `${a}-${String(m).padStart(2, '0')}-${String(Math.min(dia, ultimoDia(a, m))).padStart(2, '0')}`
+}
+
+/**
+ * Mes de socio en curso: desde (inclusive) y renueva (el día en que empieza el próximo),
+ * en AAAA-MM-DD argentino. Sin fecha de alta, cae al mes calendario.
+ */
+export function cicloDe(alta: string | null | undefined, hoy = hoyAr()): { desde: string; renueva: string } {
+  const altaAr = alta ? new Date(new Date(alta).getTime() - 3 * 3600_000).toISOString().slice(0, 10) : null
+  const diaAlta = altaAr ? Number(altaAr.slice(8, 10)) : 1
+  const anio = Number(hoy.slice(0, 4))
+  const mes = Number(hoy.slice(5, 7))
+  const esteMes = fechaDe(anio, mes, diaAlta)
+  const desde = hoy >= esteMes ? esteMes : fechaDe(anio, mes - 1, diaAlta)
+  const dm = Number(desde.slice(5, 7))
+  const renueva = fechaDe(Number(desde.slice(0, 4)), dm + 1, diaAlta)
+  return { desde, renueva }
+}
+
+const ddmm = (f: string) => `${f.slice(8, 10)}/${f.slice(5, 7)}`
+
 function inicioDiaAr(): string {
   return `${hoyAr()}T03:00:00.000Z`
 }
@@ -186,8 +221,14 @@ export async function beneficiosDe(e: FilaClub, admin: TiendaDb = db()): Promise
     const id = planEfectivo(e)
     const plan = planes.find((p) => p.id === id) ?? planes.find((p) => p.id === 'gratis')
     if (!plan) return null
+    let alta = e.created_at ?? null
+    if (!alta) {
+      const { data: f } = await admin.from('egresados').select('created_at').eq('id', e.id).maybeSingle()
+      alta = (f as { created_at?: string } | null)?.created_at ?? null
+    }
+    const ciclo = cicloDe(alta)
     const [mes, unicos, sus, cobros, dni] = await Promise.all([
-      admin.from('egresados_canjes').select('tipo, created_at').eq('egresado_id', e.id).eq('anulado', false).gte('created_at', inicioMesAr()).in('tipo', ['cafe', 'cuarto', 'box']),
+      admin.from('egresados_canjes').select('tipo, created_at').eq('egresado_id', e.id).eq('anulado', false).gte('created_at', `${ciclo.desde}T03:00:00.000Z`).in('tipo', ['cafe', 'cuarto', 'box']),
       admin.from('egresados_canjes').select('tipo, created_at').eq('egresado_id', e.id).eq('anulado', false).in('tipo', ['bienvenida', 'cumple', 'regalo']),
       suscripcionVigente(e.id, admin),
       admin.from('club_suscripciones').select('cobros').eq('egresado_id', e.id).eq('plan', id),
@@ -207,6 +248,7 @@ export async function beneficiosDe(e: FilaClub, admin: TiendaDb = db()): Promise
       plan,
       plan_hasta: id === 'gratis' ? null : (e.plan_hasta ?? null),
       mes: MESES[Number(hoyAr().slice(5, 7)) - 1],
+      ciclo: { desde: ciclo.desde, renueva: ciclo.renueva, renueva_texto: ddmm(ciclo.renueva) },
       // El café de bienvenida queda solo para planes sin café propio.
       bienvenida: !incluyeCafe && !una.some((c) => c.tipo === 'bienvenida'),
       cafes: porDia ? cupo(plan.cafes_dia, cafesHoy) : cupo(plan.cafes_mes, usados('cafe')),
@@ -277,14 +319,14 @@ export async function validarCanjeClub(e: FilaClub, tipo: TipoCanje, admin: Tien
   if (tipo === 'cafe' && b.cafes.quedan <= 0) {
     const ya = b.cafes_por === 'dia'
       ? 'Ya tomó su café de hoy. Mañana tiene otro.'
-      : b.cafes.incluidos === 1 ? `Ya usó su café de ${b.mes}.` : `Ya usó los ${b.cafes.incluidos} cafés de ${b.mes}.`
+      : `${b.cafes.incluidos === 1 ? 'Ya usó su café del mes' : `Ya usó los ${b.cafes.incluidos} cafés del mes`}. Se renueva el ${b.ciclo.renueva_texto}.`
     throw new ErrorEgresados(b.cafes.incluidos ? ya : `Su plan ${nombre} no incluye cafés.`, 409, 'no_disponible')
   }
   if (tipo === 'cuarto' && b.cuarto.quedan <= 0) {
-    throw new ErrorEgresados(b.cuarto.incluidos ? `Ya retiró su 1/4 de café de ${b.mes}.` : `Su plan ${nombre} no incluye el 1/4 de café.`, 409, 'no_disponible')
+    throw new ErrorEgresados(b.cuarto.incluidos ? `Ya retiró su 1/4 de café del mes. Se renueva el ${b.ciclo.renueva_texto}.` : `Su plan ${nombre} no incluye el 1/4 de café.`, 409, 'no_disponible')
   }
   if (tipo === 'box' && b.box.quedan <= 0) {
-    throw new ErrorEgresados(b.box.incluidos ? `Ya retiró su box dulce de ${b.mes}.` : `Su plan ${nombre} no incluye el box dulce.`, 409, 'no_disponible')
+    throw new ErrorEgresados(b.box.incluidos ? `Ya retiró su box dulce del mes. Se renueva el ${b.ciclo.renueva_texto}.` : `Su plan ${nombre} no incluye el box dulce.`, 409, 'no_disponible')
   }
 }
 

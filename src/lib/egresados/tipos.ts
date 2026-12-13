@@ -91,13 +91,15 @@ export type BeneficiosClub = {
   plan: PlanClub
   /** Hasta cuándo está pago el plan (null en Gratis). */
   plan_hasta: string | null
-  /** Mes en curso, ej. "diciembre". Los cupos se renuevan el 1° de cada mes. */
+  /** Mes calendario en curso, ej. "diciembre" (solo para textos). */
   mes: string
+  /** Mes de socio: los cupos mensuales se renuevan el mismo día del mes en que entró al Club. */
+  ciclo: { desde: string; renueva: string; renueva_texto: string }
   bienvenida: boolean
   cafes: Cupo
   /** Si el cupo de cafés es por día (se renueva cada mañana) o por mes. */
   cafes_por?: 'dia' | 'mes'
-  /** Cafés canjeados en lo que va del mes. */
+  /** Cafés canjeados en lo que va del mes de socio. */
   cafes_del_mes?: number
   cuarto: Cupo
   box: Cupo

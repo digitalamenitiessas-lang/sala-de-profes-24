@@ -42,9 +42,9 @@ function motivoClub(f: Ficha, t: TipoCanje): string | null {
   if (t === 'bienvenida' && !c.bienvenida) return 'Ya usó su café de bienvenida.'
   if (t === 'cumple' && !c.cumple.disponible) return 'El regalo de cumpleaños no está disponible hoy.'
   if (t === 'regalo' && !c.regalo?.disponible) return 'El regalo del plan todavía no está disponible.'
-  if (t === 'cafe' && c.cafes.quedan <= 0) return c.cafes_por === 'dia' ? 'Ya tomó su café de hoy. Mañana tiene otro.' : c.cafes.incluidos === 1 ? `Ya usó su café de ${c.mes}.` : `Ya usó los ${c.cafes.incluidos} cafés de ${c.mes}.`
-  if (t === 'cuarto' && c.cuarto.quedan <= 0) return `Ya retiró su 1/4 de café de ${c.mes}.`
-  if (t === 'box' && c.box.quedan <= 0) return `Ya retiró su box dulce de ${c.mes}.`
+  if (t === 'cafe' && c.cafes.quedan <= 0) return c.cafes_por === 'dia' ? 'Ya tomó su café de hoy. Mañana tiene otro.' : `${c.cafes.incluidos === 1 ? 'Ya usó su café del mes' : `Ya usó los ${c.cafes.incluidos} cafés del mes`}. Se renueva el ${c.ciclo.renueva_texto}.`
+  if (t === 'cuarto' && c.cuarto.quedan <= 0) return `Ya retiró su 1/4 de café del mes. Se renueva el ${c.ciclo.renueva_texto}.`
+  if (t === 'box' && c.box.quedan <= 0) return `Ya retiró su box dulce del mes. Se renueva el ${c.ciclo.renueva_texto}.`
   return null
 }
 
@@ -75,9 +75,9 @@ function ClubResumen({ f }: { f: Ficha }) {
         {c.bienvenida && <Beneficio titulo="Café de bienvenida" d={{ disponible: true, motivo: null }} />}
         {c.cafes.incluidos > 0 &&
           (c.cafes_por === 'dia' ? (
-            <Beneficio titulo="Café de hoy" d={c.cafes.quedan > 0 ? { disponible: true, motivo: null } : { disponible: false, motivo: `Ya lo tomó hoy · lleva ${c.cafes_del_mes ?? 0} en ${c.mes}` }} />
+            <Beneficio titulo="Café de hoy" d={c.cafes.quedan > 0 ? { disponible: true, motivo: null } : { disponible: false, motivo: `Ya lo tomó hoy · lleva ${c.cafes_del_mes ?? 0} en su mes de socio` }} />
           ) : (
-            <Linea titulo={c.cafes.incluidos === 1 ? `Café de ${c.mes}` : `Cafés de ${c.mes}`} quedan={c.cafes.quedan} total={c.cafes.incluidos} />
+            <Linea titulo={c.cafes.incluidos === 1 ? 'Café del mes' : 'Cafés del mes'} quedan={c.cafes.quedan} total={c.cafes.incluidos} />
           ))}
         {c.cuarto.incluidos > 0 && <Linea titulo="1/4 de café" quedan={c.cuarto.quedan} total={c.cuarto.incluidos} />}
         {c.box.incluidos > 0 && <Linea titulo="Box dulce" quedan={c.box.quedan} total={c.box.incluidos} />}

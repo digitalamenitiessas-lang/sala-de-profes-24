@@ -173,7 +173,7 @@ export async function recordatorios(): Promise<Record<string, number>> {
 
   const { data: personas } = await admin
     .from('egresados')
-    .select('id, tipo, estado, motivo_estado, vence_el, updated_at, plan, plan_hasta')
+    .select('id, tipo, estado, motivo_estado, vence_el, updated_at, plan, plan_hasta, created_at')
     .neq('estado', 'baja')
   const lista = (personas ?? []) as {
     id: string
@@ -207,13 +207,19 @@ export async function recordatorios(): Promise<Record<string, number>> {
       }, admin))
     }
 
-    // 3b. Club: el 1° de cada mes, a las 10, se renuevan los cafés de los planes pagos
-    if (e.tipo === 'egresado' && e.plan && e.plan !== 'gratis' && (!e.plan_hasta || e.plan_hasta >= hoy) && hoy.endsWith('-01') && hora >= 10) {
-      suma('club_mes', await avisar(e.id, {
-        titulo: 'Se renovaron tus beneficios ☕',
-        cuerpo: 'Ya tenés los cafés de este mes y tu 1/4 para llevar. ¡Te esperamos!',
-        clave: `club_mes:${hoy.slice(0, 7)}`,
-      }, admin))
+    // 3b. Club: el día en que empieza su mes de socio, a las 10, se renuevan los cupos mensuales
+    if (e.tipo === 'egresado' && hora >= 10) {
+      const { cicloDe } = await import('./club')
+      const c = cicloDe((e as { created_at?: string | null }).created_at, hoy)
+      const pago = e.plan && e.plan !== 'gratis' && (!e.plan_hasta || e.plan_hasta >= hoy)
+      const altaAr = (e as { created_at?: string | null }).created_at ? new Date(new Date((e as { created_at: string }).created_at).getTime() - 3 * 3600_000).toISOString().slice(0, 10) : null
+      if (c.desde === hoy && altaAr && altaAr < hoy) {
+        suma('club_mes', await avisar(e.id, {
+          titulo: 'Se renovaron tus beneficios ☕',
+          cuerpo: pago ? 'Empieza tu nuevo mes de socio: ya tenés tu 1/4 de café para retirar. ¡Te esperamos!' : 'Empieza tu nuevo mes de socio: ya tenés tu café del mes. ¡Te esperamos!',
+          clave: `club_mes:${hoy}`,
+        }, admin))
+      }
     }
 
     // 4. Libreta por vencer (7 días antes)
@@ -246,14 +252,23 @@ export async function recordatorios(): Promise<Record<string, number>> {
       }, admin))
     }
     const pagos = socios.filter((e) => e.plan && e.plan !== 'gratis' && (!e.plan_hasta || e.plan_hasta >= hoy))
-    if (dia >= 25 && hora >= 12) {
-      for (const e of pagos) {
+    // 5 días antes de que termine su mes de socio: si le queda algo del mes, recordárselo.
+    if (hora >= 12) {
+      for (const e of socios) {
+        const c = club.cicloDe((e as { created_at?: string | null }).created_at, hoy)
+        const faltan = Math.round((new Date(`${c.renueva}T12:00:00Z`).getTime() - new Date(`${hoy}T12:00:00Z`).getTime()) / 86400_000)
+        if (faltan !== 5) continue
         const b = await club.beneficiosDe({ ...e, email: '', nombre: '' }, admin)
-        if (!b || b.cafes.quedan < 2) continue
+        if (!b) continue
+        const queda: string[] = []
+        if (b.cafes_por !== 'dia' && b.cafes.quedan > 0) queda.push(b.cafes.quedan === 1 ? 'tu café del mes' : `${b.cafes.quedan} cafés`)
+        if (b.cuarto.quedan > 0) queda.push('tu 1/4 de café')
+        if (b.box.quedan > 0) queda.push('tu box dulce')
+        if (!queda.length) continue
         suma('cupos', await avisar(e.id, {
-          titulo: `Te quedan ${b.cafes.quedan} cafés de ${b.mes} ☕`,
-          cuerpo: 'No se acumulan: vení a buscarlos antes de fin de mes.',
-          clave: `cupos:${hoy.slice(0, 7)}`,
+          titulo: `Todavía tenés ${queda.join(' y ')} ☕`,
+          cuerpo: `Se renueva el ${b.ciclo.renueva_texto} y no se acumula: vení a buscarlo antes.`,
+          clave: `cupos:${c.desde}`,
         }, admin))
       }
     }

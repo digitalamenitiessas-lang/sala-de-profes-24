@@ -89,7 +89,7 @@ export function Club({ lista, esSocio }: { lista: EgresadoStaff[]; esSocio: bool
       <section className="space-y-2">
         <h2 className="text-sm font-bold text-[#3d2c24]">Planes</h2>
         <p className="text-xs text-[#7d6c64]">
-          El café por día se renueva cada mañana (si un plan tiene café por día, no usa el cupo por mes). Lo demás se renueva el 1° de cada mes. Si cambiás el precio, vale para las suscripciones nuevas: las que ya están siguen con su monto.
+          El café por día se renueva cada mañana (si un plan tiene café por día, no usa el cupo por mes). Lo mensual (café del mes, 1/4) se renueva cada mes el mismo día en que la persona entró al Club. Si cambiás el precio, vale para las suscripciones nuevas: las que ya están siguen con su monto.
         </p>
         {data.planes.map((p) => (
           <EditorPlan key={p.id} plan={p} editable={esSocio} onGuardado={() => void mutate()} />
