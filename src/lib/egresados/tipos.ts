@@ -76,6 +76,8 @@ export type SuscripcionClub = {
   estado: 'pendiente' | 'activa' | 'pausada' | 'cancelada'
   proximo_cobro: string | null
   ultimo_cobro: string | null
+  /** El último cobro de Mercado Pago fue rechazado (hay que actualizar la tarjeta). */
+  cobro_fallido?: boolean
 }
 
 export type BeneficiosClub = {
@@ -92,6 +94,8 @@ export type BeneficiosClub = {
   extras: string[]
   suscripcion: SuscripcionClub | null
   cobro_disponible: boolean
+  /** Si ya cargó el DNI (obligatorio para pagar un plan). */
+  dni_cargado?: boolean
   /** Cumpleaños: regalo, fecha cargada (DD/MM) y si se puede usar ahora (del día -3 al +7). */
   cumple: { regalo: string; fecha: string | null; disponible: boolean; usado: boolean }
   /** Regalo por permanencia (Gold: prensa francesa desde el 3er mes). */

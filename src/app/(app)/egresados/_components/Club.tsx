@@ -434,8 +434,10 @@ function Bajas({ data, esSocio, onCambio }: { data: PanelClub; esSocio: boolean;
             </p>
             <p className="text-[11px] text-[#7d6c64]">
               {fmtFecha(b.created_at)} · {b.plan}
+              {b.dni ? ` · DNI ${b.dni}` : ''}
               {b.motivo ? ` · “${b.motivo}”` : ''}
             </p>
+            {b.usado && <p className="text-[11px] text-[#7d6c64]">Usó en esos días: {b.usado}</p>}
             {b.arrepentimiento && (
               <p className="mt-1 flex flex-wrap items-center gap-2 text-xs font-semibold text-[#c2413d]">
                 Arrepentimiento: {b.reintegrado_at ? `reintegrado el ${fmtFecha(b.reintegrado_at)}` : 'hay que devolver el cobro desde Mercado Pago'}

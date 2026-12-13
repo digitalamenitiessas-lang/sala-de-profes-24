@@ -140,7 +140,15 @@ async function suscripcionVigente(egresadoId: string, admin: TiendaDb): Promise<
     .maybeSingle()
   const s = data as Record<string, unknown> | null
   if (!s) return null
+  const { data: ultimo } = await admin
+    .from('club_pagos')
+    .select('estado')
+    .eq('suscripcion_id', s.id as string)
+    .order('fecha', { ascending: false })
+    .limit(1)
+    .maybeSingle()
   return {
+    cobro_fallido: cobroFallido((ultimo as { estado?: string } | null)?.estado),
     id: s.id as string,
     plan: s.plan as PlanId,
     monto: Number(s.monto),
@@ -165,11 +173,12 @@ export async function beneficiosDe(e: FilaClub, admin: TiendaDb = db()): Promise
     const id = planEfectivo(e)
     const plan = planes.find((p) => p.id === id) ?? planes.find((p) => p.id === 'gratis')
     if (!plan) return null
-    const [mes, unicos, sus, cobros] = await Promise.all([
+    const [mes, unicos, sus, cobros, dni] = await Promise.all([
       admin.from('egresados_canjes').select('tipo').eq('egresado_id', e.id).eq('anulado', false).gte('created_at', inicioMesAr()).in('tipo', ['cafe', 'cuarto', 'box']),
       admin.from('egresados_canjes').select('tipo, created_at').eq('egresado_id', e.id).eq('anulado', false).in('tipo', ['bienvenida', 'cumple', 'regalo']),
       suscripcionVigente(e.id, admin),
       admin.from('club_suscripciones').select('cobros').eq('egresado_id', e.id).eq('plan', id),
+      dniDe(e.id, admin).catch(() => null),
     ])
     const usados = (t: string) => ((mes.data ?? []) as { tipo: string }[]).filter((c) => c.tipo === t).length
     const una = ((unicos.data ?? []) as { tipo: string; created_at: string }[])
@@ -189,6 +198,7 @@ export async function beneficiosDe(e: FilaClub, admin: TiendaDb = db()): Promise
       extras: plan.extras,
       suscripcion: sus,
       cobro_disponible: cobroDisponible(),
+      dni_cargado: !!dni,
       cumple: {
         regalo: plan.cumple,
         fecha: e.cumple ? `${e.cumple.slice(8, 10)}/${e.cumple.slice(5, 7)}` : null,
@@ -277,13 +287,47 @@ export async function guardarCumple(e: FilaClub, v: unknown, admin: TiendaDb = d
   if (error) throw error
 }
 
-export async function altaClub(d: { nombre: unknown; email: unknown; telefono: unknown; acepta: unknown; cumple?: unknown }, admin: TiendaDb = db()) {
+/** DNI argentino: solo números, 7 u 8 dígitos (acepta puntos y espacios). */
+export function leerDni(v: unknown): string | null {
+  const t = String(v ?? '').replace(/[.\s-]/g, '')
+  return /^\d{7,8}$/.test(t) && !/^0+$/.test(t) ? t : null
+}
+
+async function dniDe(id: string, admin: TiendaDb): Promise<string | null> {
+  const { data } = await admin.from('egresados').select('dni').eq('id', id).maybeSingle()
+  return ((data as { dni?: string | null } | null)?.dni ?? null) || null
+}
+
+async function dniLibre(dni: string, admin: TiendaDb, salvo?: string) {
+  let q = admin.from('egresados').select('id').eq('dni', dni).neq('estado', 'baja').limit(1)
+  if (salvo) q = q.neq('id', salvo)
+  const { data, error } = await q
+  if (error) throw error
+  if ((data ?? []).length) throw new ErrorEgresados('Ese DNI ya está en el Club. Entrá con tu email o avisanos en la caja.', 409, 'ya_existe')
+}
+
+/** Socios anteriores al DNI obligatorio: lo cargan una vez desde la libreta. */
+export async function guardarDni(e: FilaClub, v: unknown, admin: TiendaDb = db()) {
+  const dni = leerDni(v)
+  if (!dni) throw new ErrorEgresados('Escribí tu DNI, solo números.')
+  if (await dniDe(e.id, admin)) throw new ErrorEgresados('Tu DNI ya está cargado. Si hay un error, avisanos en la caja.', 409)
+  await dniLibre(dni, admin, e.id)
+  const { error } = await admin.from('egresados').update({ dni, updated_at: new Date().toISOString() }).eq('id', e.id)
+  if (error) {
+    if ((error as { code?: string }).code === '23505') throw new ErrorEgresados('Ese DNI ya está en el Club.', 409, 'ya_existe')
+    throw error
+  }
+}
+
+export async function altaClub(d: { nombre: unknown; email: unknown; telefono: unknown; acepta: unknown; cumple?: unknown; dni?: unknown }, admin: TiendaDb = db()) {
   const nombre = String(d.nombre ?? '').trim().replace(/\s+/g, ' ').slice(0, 120)
   const email = String(d.email ?? '').trim().toLowerCase().slice(0, 160)
   const telefono = String(d.telefono ?? '').replace(/[^\d+]/g, '').slice(0, 20)
   if (nombre.length < 3 || !nombre.includes(' ')) throw new ErrorEgresados('Escribí tu nombre y apellido.')
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new ErrorEgresados('Revisá el email.')
   if (telefono.replace(/\D/g, '').length < 8) throw new ErrorEgresados('Escribí tu celular con característica (ej. 381 555 1234).')
+  const dni = leerDni(d.dni)
+  if (!dni) throw new ErrorEgresados('Escribí tu DNI, solo números.')
   if (d.acepta !== true) throw new ErrorEgresados('Tenés que aceptar los términos del Club.')
 
   const { data: ya } = await admin.from('egresados').select('id').eq('email', email).maybeSingle()
@@ -291,14 +335,19 @@ export async function altaClub(d: { nombre: unknown; email: unknown; telefono: u
   // Un café de bienvenida por persona: el celular tampoco se puede repetir.
   const { data: mismoTel } = await admin.from('egresados').select('id').eq('telefono', telefono).neq('estado', 'baja').limit(1)
   if ((mismoTel ?? []).length) throw new ErrorEgresados('Ese celular ya está en el Club. Entrá con tu email.', 409, 'ya_existe')
+  // La cuenta queda asociada a una persona: un DNI, una cuenta.
+  await dniLibre(dni, admin)
 
   const { data, error } = await admin
     .from('egresados')
-    .insert({ nombre, email, telefono, tipo: 'egresado', plan: 'gratis', origen: 'web', terminos_at: new Date().toISOString(), cumple: leerCumple(d.cumple) })
+    .insert({ nombre, email, telefono, dni, tipo: 'egresado', plan: 'gratis', origen: 'web', terminos_at: new Date().toISOString(), cumple: leerCumple(d.cumple) })
     .select('id')
     .single()
   if (error) {
-    if ((error as { code?: string }).code === '23505') return null
+    if ((error as { code?: string }).code === '23505') {
+      if (/dni/i.test((error as { message?: string }).message ?? '')) throw new ErrorEgresados('Ese DNI ya está en el Club. Entrá con tu email.', 409, 'ya_existe')
+      return null
+    }
     throw error
   }
   return (data as { id: string }).id
@@ -311,6 +360,7 @@ export async function suscribir(e: FilaClub, planId: unknown, payerEmail: unknow
   const planes = await leerPlanes(admin, true)
   const plan = planes.find((p) => p.id === planId && p.id !== 'gratis')
   if (!plan || plan.precio <= 0) throw new ErrorEgresados('Elegí un plan.')
+  if (!(await dniDe(e.id, admin))) throw new ErrorEgresados('Cargá tu DNI antes de pagar.', 409, 'falta_dni')
   const email = String(payerEmail ?? e.email).trim().toLowerCase()
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new ErrorEgresados('Revisá el email de Mercado Pago.')
 
@@ -478,6 +528,11 @@ export async function sincronizarDe(egresadoId: string, admin: TiendaDb = db()) 
   }
 }
 
+/** Estados de Mercado Pago que significan que la cuota no se pudo cobrar. */
+function cobroFallido(estado: string | null | undefined): boolean {
+  return estado === 'rejected' || estado === 'recycling'
+}
+
 /** Aviso de Mercado Pago (webhook). Devuelve true si era del Club. */
 export async function procesarAvisoMp(tipo: string, dataId: string, admin: TiendaDb = db()): Promise<boolean> {
   if (tipo === 'subscription_preapproval' || tipo === 'preapproval') {
@@ -492,18 +547,43 @@ export async function procesarAvisoMp(tipo: string, dataId: string, admin: Tiend
       await sincronizar(cobro.preapproval_id, admin)
       const { data: s } = await admin.from('club_suscripciones').select('id, egresado_id').eq('mp_preapproval_id', cobro.preapproval_id).maybeSingle()
       const sus = s as { id: string; egresado_id: string } | null
+      const estado = String(cobro.status ?? 'desconocido')
+      const { data: previo } = await admin.from('club_pagos').select('estado').eq('id', String(cobro.id)).maybeSingle()
+      const yaAvisado = cobroFallido((previo as { estado?: string } | null)?.estado)
       await admin.from('club_pagos').upsert({
         id: String(cobro.id),
         suscripcion_id: sus?.id ?? null,
         egresado_id: sus?.egresado_id ?? null,
         monto: Number(cobro.transaction_amount ?? 0),
-        estado: String(cobro.status ?? 'desconocido'),
+        estado,
         fecha: cobro.date_created ?? new Date().toISOString(),
       })
+      if (sus?.egresado_id && cobroFallido(estado) && !yaAvisado) await avisarCobroFallido(sus.egresado_id, admin)
     }
     return true
   }
   return false
+}
+
+/** Push y mail al socio cuando Mercado Pago no pudo cobrar la cuota. Mejor esfuerzo. */
+async function avisarCobroFallido(egresadoId: string, admin: TiendaDb) {
+  const { data } = await admin.from('egresados').select('email, nombre, plan, plan_hasta').eq('id', egresadoId).maybeSingle()
+  const e = data as { email: string | null; nombre: string; plan: string; plan_hasta: string | null } | null
+  if (!e) return
+  const plan = (await leerPlanes(admin)).find((p) => p.id === e.plan)?.nombre ?? e.plan
+  void import('./push')
+    .then((m) =>
+      m.avisar(egresadoId, {
+        titulo: 'No pudimos cobrar tu cuota',
+        cuerpo: `Actualizá la tarjeta en Mercado Pago para no perder los beneficios de ${plan}.`,
+        url: `${SITIO_WEB}/libreta#tu-plan`,
+      }, admin),
+    )
+    .catch(() => {})
+  if (e.email) {
+    const email = e.email
+    void import('./emails').then((m) => m.mandarCobroFallido({ email, nombre: e.nombre, plan, hasta: e.plan_hasta })).catch(() => {})
+  }
 }
 
 /** Diario (pulso): planes vencidos vuelven a Gratis y se repasan las suscripciones. */
@@ -761,13 +841,42 @@ export async function avisarEventoNuevo(id: string, admin: TiendaDb = db()): Pro
 }
 
 export async function bajasStaff(admin: TiendaDb = db()) {
-  const { data } = await admin.from('club_bajas').select('numero, plan, arrepentimiento, motivo, reintegrado_at, created_at, egresados(nombre, email)').order('created_at', { ascending: false }).limit(100)
-  return ((data ?? []) as Record<string, unknown>[]).map((r) => {
-    const e = r.egresados as { nombre: string; email: string } | null
+  const { data } = await admin
+    .from('club_bajas')
+    .select('numero, plan, arrepentimiento, motivo, reintegrado_at, created_at, egresado_id, egresados(nombre, email, dni)')
+    .order('created_at', { ascending: false })
+    .limit(100)
+  const filas = (data ?? []) as Record<string, unknown>[]
+  // En los arrepentimientos, lo que usó en los 10 días: sirve de respaldo para un reclamo.
+  const usos = new Map<string, string>()
+  await Promise.all(
+    filas
+      .filter((r) => r.arrepentimiento)
+      .map(async (r) => {
+        const hasta = r.created_at as string
+        const desde = new Date(new Date(hasta).getTime() - 11 * 86400_000).toISOString()
+        const { data: c } = await admin
+          .from('egresados_canjes')
+          .select('tipo')
+          .eq('egresado_id', r.egresado_id as string)
+          .eq('anulado', false)
+          .gte('created_at', desde)
+          .lte('created_at', hasta)
+          .in('tipo', ['cafe', 'cuarto', 'box', 'regalo', 'cumple'])
+        const n: Record<string, number> = {}
+        for (const x of (c ?? []) as { tipo: string }[]) n[x.tipo] = (n[x.tipo] ?? 0) + 1
+        const nombres: Record<string, [string, string]> = { cafe: ['café', 'cafés'], cuarto: ['1/4 de café', '1/4 de café'], box: ['box', 'box'], regalo: ['regalo', 'regalos'], cumple: ['regalo de cumple', 'regalos de cumple'] }
+        usos.set(r.numero as string, Object.entries(n).map(([t, k]) => `${k} ${nombres[t][k === 1 ? 0 : 1]}`).join(', '))
+      }),
+  )
+  return filas.map((r) => {
+    const e = r.egresados as { nombre: string; email: string; dni?: string | null } | null
     return {
       numero: r.numero as string,
       nombre: e?.nombre ?? '—',
       email: e?.email ?? '',
+      dni: e?.dni ?? null,
+      usado: r.arrepentimiento ? usos.get(r.numero as string) || 'nada' : null,
       plan: (r.plan as string | null) ?? '',
       arrepentimiento: !!r.arrepentimiento,
       motivo: (r.motivo as string | null) ?? null,

@@ -137,3 +137,21 @@ export function mandarBajaClub(p: { email: string; nombre: string; numero: strin
     ),
   )
 }
+
+/** Mercado Pago no pudo cobrar la cuota mensual: pedir que actualice la tarjeta. */
+export function mandarCobroFallido(p: { email: string; nombre: string; plan: string; hasta: string | null }) {
+  const nombre = esc(p.nombre.split(' ')[0] ?? p.nombre)
+  const hasta = p.hasta ? p.hasta.split('-').reverse().join('/') : null
+  return enviar(
+    p.email,
+    `No pudimos cobrar tu plan ${p.plan}`,
+    plantilla(
+      `${nombre}, no pudimos cobrar tu cuota`,
+      `<p style="margin:0 0 10px;font-size:15px;line-height:1.5">Mercado Pago no pudo cobrar la cuota de tu plan <strong>${esc(p.plan)}</strong>. Suele pasar cuando la tarjeta venció, cambió o no tenía saldo.</p>
+       <p style="margin:0 0 10px;font-size:15px;line-height:1.5">Para seguir con tus beneficios, entrá a la app de Mercado Pago, abrí <strong>Suscripciones</strong>, elegí <strong>Club LVE</strong> y cambiá el medio de pago. Mercado Pago vuelve a intentar el cobro solo.</p>
+       <p style="margin:0;font-size:15px;line-height:1.5">${hasta ? `Tus beneficios siguen activos hasta el ${hasta}.` : 'Tus beneficios siguen activos unos días más.'} Si no se puede cobrar, pasás al plan Gratis y no perdés nada de lo que ya tenés.</p>`,
+      'Si ya la actualizaste, ignorá este mail.',
+      { texto: 'Ver mi libreta', url: `${SITIO_WEB}/libreta#tu-plan` },
+    ),
+  )
+}
